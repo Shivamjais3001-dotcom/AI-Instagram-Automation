@@ -2,6 +2,8 @@
 import base64
 import json
 import os
+import re
+import time
 from datetime import datetime, timedelta, timezone
 from main import call
 
@@ -81,3 +83,25 @@ def publish(target, path, caption):
     if not post.get("post", {}).get("id"):
         raise RuntimeError("Buffer did not confirm scheduling")
     print("Buffer scheduled one Reel. Delivery is not yet confirmed.")
+    verify_delivery(post["post"]["id"], channel)
+
+
+def verify_delivery(post_id, channel):
+    """Poll only the submitted post. Never resubmit a delayed Reel."""
+    for delay in (330, 60, 120, 180):
+        time.sleep(delay)
+        try:
+            post = query("{post(input:{id:" + json.dumps(post_id) +
+                         "}){id channelId status sentAt externalLink}}")["post"]
+        except (OSError, RuntimeError):
+            continue
+        if not post or post["id"] != post_id or post["channelId"] != channel:
+            raise RuntimeError("Unable to verify the expected Buffer post and channel")
+        if post["status"] == "failed":
+            raise RuntimeError("Delivery failed. Check Buffer before retrying.")
+        link = (post.get("externalLink") or "").split("?")[0].split("#")[0]
+        if post["status"] == "sent" and post.get("sentAt") and re.fullmatch(
+                r"https://(?:www\.)?instagram\.com/(?:[\w.]+/)?(?:reel|p|reels)/[\w-]+/?", link):
+            print("Buffer confirmed Instagram delivery", link)
+            return link
+    raise RuntimeError("Delivery unconfirmed. Check the Buffer queue before retrying.")

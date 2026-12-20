@@ -28,7 +28,9 @@ class BufferTests(unittest.TestCase):
         path.read_bytes.return_value = b"test"
         call.side_effect = [{"type":"video","status":"ready","id":"asset"},
                             {"data":{"createPost":{"post":{"id":"post"}}}}]
-        b.publish(("o","c"),path,'test "caption"')
+        with patch.object(b, "verify_delivery") as verify:
+            b.publish(("o","c"),path,'test "caption"')
+            verify.assert_called_once_with("post","c")
         self.assertEqual(call.call_args_list[0].args[2], b"test")
         self.assertIn(b"type:reel", call.call_args.args[2])
 
@@ -40,3 +42,23 @@ class BufferTests(unittest.TestCase):
                       metrics=[dict(type=k,value=v) for k,v in
                                [("reach",500),("saves",4),("shares",6)]])
         self.assertEqual(daily.audience([sample]*3,now),{"AI":20.0})
+
+    @patch("buffer_reels.time.sleep")
+    @patch("buffer_reels.query")
+    def test_delivery(self, query, sleep):
+        post=dict(id="p", channelId="c", status="sent", sentAt="2026-12-21T04:00:00Z",
+                  externalLink="https://www.instagram.com/reel/ABC-123/?tracking=ignore")
+        query.side_effect=[{"post":dict(post,status="scheduled")},{"post":post}]
+        self.assertEqual(b.verify_delivery("p","c"),"https://www.instagram.com/reel/ABC-123/")
+        self.assertEqual(query.call_count,2)
+
+    @patch("buffer_reels.time.sleep")
+    @patch("buffer_reels.query")
+    def test_no_false_confirmations(self, query, sleep):
+        post=dict(id="p",channelId="c",status="sent",sentAt="now",
+                  externalLink="https://www.instagram.com/reel/ABC/")
+        for update in [dict(channelId="other"),dict(status="failed"),dict(status="scheduled"),
+                       dict(externalLink="https://example.com/reel/ABC/"),dict(sentAt=None)]:
+            query.return_value={"post":dict(post,**update)}
+            with self.assertRaises(RuntimeError):
+                b.verify_delivery("p","c")
