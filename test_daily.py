@@ -41,3 +41,12 @@ class DailyTests(unittest.TestCase):
         from personal_voice import synthesize
         with self.assertRaises(RuntimeError):
             synthesize()
+
+    def test_voice_timing(self):
+        for duration in (18.5,19.7,21,33,41,42.4,46):
+            tempo=daily.narration_tempo(duration)
+            self.assertTrue(.88 <= tempo <= 1.13)
+            self.assertTrue(20.9 <= duration/tempo <= 41.1)
+        for duration in (12,60):
+            with self.assertRaises(ValueError):
+                daily.narration_tempo(duration)

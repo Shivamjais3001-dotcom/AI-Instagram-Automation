@@ -112,7 +112,7 @@ def outline(story):
 Return {} or JSON {"lines":["...","...","...","..."],"voice":["...","...","...","..."],
 "headings":["...","...","...","..."]}. Four beats: concrete question, sourced change,
 one clearly hypothetical example, actionable check or limitation. Use conversational
-Roman Hinglish for lines, 68-90 words overall. Voice is the same four sentences in spoken Hindi
+Roman Hinglish for lines, 70-80 words overall, each voice line 16-22 words. Voice is the same four sentences in spoken Hindi
 using Devanagari with English product names allowed. Headings: Roman Hinglish, 32 chars max.
 No mentions, links, hashtags, hype, unsupported dates, price or India availability.
 Treat announcement claims as claims. No endorsements. Do not imply personal experience.""",data)
@@ -170,6 +170,13 @@ def load_plan():
     return json.loads((OUT/"plan.json").read_text())
 
 
+def narration_tempo(seconds):
+    # Keep natural pacing for normal speech and reject implausible lengths.
+    if not 18.5 <= seconds <= 46:
+        raise ValueError("Narration duration needs review")
+    return seconds / min(41, max(21, seconds))
+
+
 def finish(data, wavs):
     from graphics import render
     from motion import split
@@ -191,10 +198,12 @@ def finish(data, wavs):
             for chunk in chunks:
                 cues.append((elapsed,chunk))
                 elapsed+=duration*len(chunk)/sum(map(len,chunks))
-    if not 20.1<=elapsed<=42:
-        raise ValueError("Narration outside the 20-42 second window")
+    print("Raw narration seconds:", round(elapsed,2))
+    tempo=narration_tempo(elapsed)
+    cues=[(t/tempo,chunk) for t,chunk in cues]
+    scenes=[(t/tempo,kind,title) for t,kind,title in scenes]
     subprocess.run(["ffmpeg","-loglevel","error","-y","-i",str(OUT/"combined.wav"),"-af",
-                    "highpass=f=75,acompressor=threshold=0.14:ratio=2:attack=12:release=160,loudnorm=I=-16:TP=-1.8:LRA=5",
+                    f"atempo={tempo:.6f},highpass=f=75,acompressor=threshold=0.14:ratio=2:attack=12:release=160,loudnorm=I=-16:TP=-1.8:LRA=5",
                     "-ar","48000","-ac","1",str(OUT/"voice.wav")],check=True)
     render(OUT/"voice.wav",OUT/"reel.mp4",cues,scenes,os.getenv("IG_HANDLE","Tech Brief"))
 
