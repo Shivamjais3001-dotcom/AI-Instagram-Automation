@@ -21,7 +21,7 @@ On Ubuntu with Python 3.12, install ffmpeg and fonts-dejavu-core, then run
     python main.py demo
     python main.py news
 
-Tests use fake API responses and real video rendering. The news command fetches five feeds, drops missing dates, future stories, exact duplicates and stories older than 24 hours. See out/news.json. Some feeds may be empty or unavailable.
+Tests use fake API responses and real video rendering. The news command checks twelve feeds, drops missing dates, future stories, exact duplicates and stories older than 24 hours. See out/news.json. Some feeds may be empty or unavailable.
 
 ## Generate the first narrated preview
 

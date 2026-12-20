@@ -8,6 +8,13 @@ from urllib.parse import urlsplit
 import xml.etree.ElementTree as ET
 
 FEEDS = {
+    "Indian Express Tech": "https://indianexpress.com/section/technology/feed/",
+    "Ars Technica": "https://feeds.arstechnica.com/arstechnica/index",
+    "Engadget": "https://www.engadget.com/rss.xml",
+    "TechCrunch News": "https://techcrunch.com/feed/",
+    "Gadgets 360": "https://www.gadgets360.com/rss/news",
+    "Android Authority": "https://www.androidauthority.com/feed/",
+    "9to5Google": "https://9to5google.com/feed/",
     "OpenAI": "https://openai.com/news/rss.xml",
     "Google AI": "https://blog.google/technology/ai/rss/",
     "TechCrunch": "https://techcrunch.com/category/artificial-intelligence/feed/",
@@ -34,13 +41,17 @@ def parse(data, source, now):
                 date = parsedate_to_datetime(stamp)
             if not date.tzinfo or not timedelta() <= now-date <= timedelta(days=1):
                 continue
-            link = fields.get("link", "").split("?")[0].split("#")[0]
+            link = fields.get("link", "").split("#")[0]
+            if item.tag.endswith("entry"):
+                link = next((e.get("href") for e in item if e.tag.endswith("}link")
+                             and e.get("rel","alternate")=="alternate" and e.get("href")),link)
+            link = re.sub(r"[?&]utm_.*$", "", link)
             if not link.startswith("https://") or not urlsplit(link).hostname:
                 continue
         except (TypeError, ValueError, OverflowError):
             continue
         title = clean(fields.get("title", ""))
-        summary = clean(fields.get("description") or fields.get("summary", ""))
+        summary = clean(fields.get("description") or fields.get("summary") or fields.get("content") or fields.get("encoded", ""))
         if title and summary:
             yield dict(source=source, title=title[:200], summary=summary[:650],
                        link=link, date=date.astimezone(timezone.utc).isoformat())

@@ -75,7 +75,7 @@ def shortlist(rows, media, stats):
     pool=[r for r in rows if not any(r["link"] in caption for caption in past)][:55]
     if not pool:
         return []
-    prompt="""Rank up to THREE distinct AI and tech events for Indian students,
+    prompt="""Pick THREE when there is enough material. Consider phones, apps, consumer tools, AI, science and developer products. Rank up to THREE distinct AI and tech events for Indian students,
 developers and working professionals. Prefer original evidence, novelty, practical benefit,
 India relevance and a concrete demo. Favor useful information over hype. Use the median
 shares+saves per 1000 reached as a soft tiebreaker only. Empty metrics means no audience data.
@@ -140,7 +140,9 @@ def plan(slot):
             return
         stats=audience(media,now)
         print("Audience signal available" if stats else "Not enough measured Reels yet")
-    picks=shortlist(collect(),media,stats)
+    rows=collect()
+    print(len(rows),"recent stories from",len({r["source"] for r in rows}),"feeds")
+    picks=shortlist(rows,media,stats)
     OUT.mkdir(parents=True,exist_ok=True)
     (OUT/"plan.json").unlink(missing_ok=True)
     (OUT/"top3.json").write_text(json.dumps([{k:s[k] for k in ("title","link","source","date","topic","reason")} for s in picks],indent=2,ensure_ascii=False))
