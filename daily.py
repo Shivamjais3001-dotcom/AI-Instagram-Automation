@@ -112,17 +112,19 @@ def outline(story):
 Return {} or JSON {"lines":["...","...","...","..."],"voice":["...","...","...","..."],
 "headings":["...","...","...","..."]}. Four beats: concrete question, sourced change,
 one clearly hypothetical example, actionable check or limitation. Use conversational
-Roman Hinglish for lines, 70-80 words overall, each voice line 16-22 words. Voice is the same four sentences in spoken Hindi
+Roman Hinglish for lines, 65-80 words overall, each voice line roughly 16-20 words. Voice is the same four sentences in spoken Hindi
 using Devanagari with English product names allowed. Headings: Roman Hinglish, 32 chars max.
-No mentions, links, hashtags, hype, unsupported dates, price or India availability.
+Use only plain ASCII punctuation for lines and headings. No mentions, links, hashtags, hype, unsupported dates, price or India availability.
 Treat announcement claims as claims. No endorsements. Do not imply personal experience.""",data)
-    if not obj:
+    if not isinstance(obj,dict) or not obj:
         return None
     for key,cap in (("lines",200),("voice",240),("headings",36)):
         seq=obj.get(key)
         if not isinstance(seq,list) or len(seq)!=4:
             return None
-        for s in seq:
+        for i,s in enumerate(seq):
+            if key != "voice" and isinstance(s,str):
+                s=seq[i]=s.translate(str.maketrans({"’":"'","‘":"'","“":'"',"”":'"',"—":"-","–":"-","…":"...","₹":"Rs "," ":" "}))
             if not isinstance(s,str) or not 2<=len(s.strip())<=cap or re.search(r'http|[@#<>\n]',s,re.I):
                 return None
             if key!="voice" and not s.isascii():
@@ -163,7 +165,17 @@ def plan(slot):
                 slot=slot, day=now.date().isoformat()),ensure_ascii=False))
             print("Script prepared.")
             return
-    print("No supported script. Skipping.")
+    if slot=="preview" and os.getenv("GITHUB_EVENT_NAME") in ("push","workflow_dispatch"):
+        from lessons import LESSONS
+        print("No supported news script. Testing render only with the offline PDF example.")
+        script=dict(lines=LESSONS[0]["script"],headings=["200 pages","Relevant section","Deadline example","Verify the source"],voice=[
+            "दो सौ पेज की कॉलेज हैंडबुक से एक डेडलाइन ढूंढनी है? ए आई से सिर्फ तारीख मत पूछो।",
+            "सोचो तुमने पूछा, प्रोजेक्ट कब जमा करना है? रैग में सिस्टम पहले डॉक्यूमेंट के काम के हिस्से ढूंढता है।",
+            "फिर वो टेक्स्ट मॉडल को मिलता है। मान लो पेज बारह पर लिखा है, फाइनल रिपोर्ट पंद्रह मार्च तक जमा करो।",
+            "अब प्रॉम्प्ट में लिखो, तारीख के साथ सही लाइन और पेज नंबर दिखाओ। असली पेज खोलकर मिलाओ। गलत हिस्सा मिल सकता है।"])
+        (OUT/"plan.json").write_text(json.dumps(dict(script=script,slot="preview")))
+    else:
+        print("No supported script. Skipping.")
 
 
 def load_plan():
