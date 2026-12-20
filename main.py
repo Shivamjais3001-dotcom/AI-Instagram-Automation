@@ -1,6 +1,7 @@
 """Demo and news modes need no credentials. Publishing is opt-in."""
 import argparse
 import base64
+import io
 import json
 import os
 import re
@@ -66,12 +67,24 @@ def voice(line, i):
     part=generate(os.getenv("TTS_MODEL","gemini-3.8-flash-tts"),
                   "Read in natural Indian Hinglish, briskly. Say only this line: "+line,cfg)
     audio=part["inlineData"]
-    if "l16" not in audio["mimeType"].lower() and "pcm" not in audio["mimeType"].lower():
-        raise ValueError("Expected PCM")
-    path=OUT/f"{i}.wav"
-    with wave.open(str(path),"wb") as w:
-        w.setparams((1,2,24000,0,"NONE","NONE"))
-        w.writeframes(base64.b64decode(audio["data"]))
+    raw = base64.b64decode(audio["data"], validate=True)
+    mime = audio["mimeType"].split(";")[0].lower()
+    path = OUT / f"{i}.wav"
+    if raw.startswith(b"RIFF") and raw[8:12] == b"WAVE":
+        # Non-streaming Gemini responses may already contain a WAV header.
+        with wave.open(io.BytesIO(raw), "rb") as source:
+            if source.getparams()[:3] != (1, 2, 24000):
+                raise ValueError("Expected mono 16-bit 24 kHz WAV")
+            frames = source.readframes(source.getnframes())
+    elif mime in ("audio/l16", "audio/pcm", "audio/x-pcm"):
+        frames = raw
+    else:
+        raise ValueError("Unsupported Gemini audio format")
+    if not frames or len(frames) % 2:
+        raise ValueError("Empty or incomplete audio")
+    with wave.open(str(path), "wb") as output:
+        output.setparams((1, 2, 24000, 0, "NONE", "NONE"))
+        output.writeframes(frames)
     return path
 
 
