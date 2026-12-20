@@ -10,6 +10,7 @@ import wave
 
 from main import generate, graph, publish
 from news import collect
+import growth
 
 OUT = Path("out/daily")
 IST = timezone(timedelta(hours=5, minutes=30))
@@ -44,6 +45,8 @@ def audience(media, now):
     # Aggregate only. No individual handles, comments or messages leave this process.
     rates = {k: [] for k in TAGS}
     for m in media[:24]:
+        if m.get("sent") is False:
+            continue
         topic = next((k for k,v in TAGS.items() if v in m.get("caption","").split()), None)
         if topic is None or m.get("media_product_type") != "REELS":
             continue
@@ -106,11 +109,12 @@ Zero based index into stories. Topic must be AI, Tools or Tech. Fewer picks OK."
     return picks
 
 
-def outline(story):
+def outline(story, style=None):
     data = {k:story[k] for k in ("title","summary","source","date")}
-    obj=ask("""Use only the source facts. Skip if insufficient for an educational Reel.
+    hook = "a concrete viewer question" if not style or style["hook"]==growth.HOOKS[0] else "a short factual outcome first, no opening question"
+    obj=ask("Start the first line and heading with "+hook+". Make the first 6 words specific. "+"""Use only the source facts. Skip if insufficient for an educational Reel.
 Return {} or JSON {"lines":["...","...","...","..."],"voice":["...","...","...","..."],
-"headings":["...","...","...","..."]}. Four beats: concrete question, sourced change,
+"headings":["...","...","...","..."]}. Four beats: opening hook, sourced change,
 one clearly hypothetical example, actionable check or limitation. Use conversational
 Roman Hinglish for lines, 65-80 words overall, each voice line roughly 16-20 words. Voice is the same four sentences in spoken Hindi
 using Devanagari with English product names allowed. Headings: Roman Hinglish, 32 chars max.
@@ -151,6 +155,9 @@ def plan(slot):
             return
         stats=audience(media,now)
         print("Audience signal available" if stats else "Not enough measured Reels yet")
+    style=growth.choose(slot,media,now)
+    if style["topic"]:
+        stats["preferred_topic_if_equally_new_and_useful"]=next(k for k,v in TAGS.items() if v==style["topic"])
     rows=collect()
     print(len(rows),"recent stories from",len({r["source"] for r in rows}),"feeds")
     picks=shortlist(rows,media,stats)
@@ -159,9 +166,9 @@ def plan(slot):
     (OUT/"top3.json").write_text(json.dumps([{k:s[k] for k in ("title","link","source","date","topic","reason")} for s in picks],indent=2,ensure_ascii=False))
     print(len(picks),"distinct candidates")
     for story in picks:
-        script=outline(story)
+        script=outline(story,style)
         if script:
-            (OUT/"plan.json").write_text(json.dumps(dict(script=script, story=story,
+            (OUT/"plan.json").write_text(json.dumps(dict(script=script, story=story, style=style,
                 slot=slot, day=now.date().isoformat()),ensure_ascii=False))
             print("Script prepared.")
             return
@@ -193,6 +200,8 @@ def finish(data, wavs):
     from graphics import render
     from motion import split
     script=data["script"]
+    quick=data.get("style",{}).get("cut")==growth.CUTS[0]
+    sequence=["chip","network","orb","chip"] if quick else ["orb","chip","network","orb"]
     cues,scenes=[],[]
     elapsed=0
     with wave.open(str(OUT/"combined.wav"),"wb") as output:
@@ -205,8 +214,10 @@ def finish(data, wavs):
                 if not 1.5<=duration<=18:
                     raise ValueError("Unexpected phrase length")
                 output.writeframes(w.readframes(w.getnframes()))
-            scenes.append((elapsed,["orb","chip","network","orb"][n],script["headings"][n]))
-            chunks=split(script["lines"][n],23)
+            scenes.append((elapsed,sequence[n],script["headings"][n]))
+            if quick and duration >= 5:
+                scenes.append((elapsed+duration/2, "orb" if sequence[n]!="orb" else "network",script["headings"][n]))
+            chunks=split(script["lines"][n],17 if quick else 26)
             for chunk in chunks:
                 cues.append((elapsed,chunk))
                 elapsed+=duration*len(chunk)/sum(map(len,chunks))
@@ -231,7 +242,10 @@ def post():
     if already_done(media,now,data["slot"]) or any(story["link"] in m.get("caption","") for m in media):
         print("Duplicate skipped")
         return
-    caption="\n\n".join(data["script"]["lines"])+f'\n\nSource: {story["source"]} {story["link"]}\nAI-generated voice and graphics | {TAGS[story["topic"]]} #Brief{data["slot"].title()} #TechIndia'
+    style=data["style"]
+    caption="\n\n".join(data["script"]["lines"])+f'\n\nSource: {story["source"]} {story["link"]}\nAI-generated voice and graphics | {TAGS[story["topic"]]} #Brief{data["slot"].title()} #TechIndia {style["hook"]} {style["cut"]}'
+    if style.get("invite"):
+        caption=caption.replace("\n\nSource:", "\n\nAise practical tech updates Hindi mein chahiye? Follow karo.\n\nSource:")
     if os.getenv("BUFFER_API_KEY"):
         import buffer_reels
         return buffer_reels.publish(uid,OUT/"reel.mp4",caption)

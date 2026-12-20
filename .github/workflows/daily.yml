@@ -29,6 +29,14 @@ jobs:
         with:
           python-version: '3.11'
       - run: python -m pip install -r requirements.txt
+      - name: Load latest format choices
+        uses: actions/cache/restore@v4
+        continue-on-error: true
+        with:
+          path: out/strategy.json
+          key: reel-strategy-v1-${{ vars.IG_HANDLE }}-${{ github.run_id }}
+          restore-keys: |
+            reel-strategy-v1-${{ vars.IG_HANDLE }}-
       - name: Rank fresh topics and check the script
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
