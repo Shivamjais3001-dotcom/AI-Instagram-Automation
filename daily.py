@@ -26,6 +26,9 @@ def ask(instruction, data):
 
 
 def account():
+    if os.getenv("BUFFER_API_KEY"):
+        import buffer_reels
+        return buffer_reels.account()
     uid = os.environ["IG_USER_ID"]
     expected = os.environ["IG_HANDLE"].strip().lstrip("@").casefold()
     if not uid.isdigit() or not expected:
@@ -133,12 +136,12 @@ Return {"supported":true} only when all checks pass. Otherwise return {"supporte
 def plan(slot):
     now=datetime.now(IST)
     media, stats = [], {}
-    if all(os.getenv(k) for k in ("IG_USER_ID","IG_HANDLE","META_TOKEN")):
+    if os.getenv("BUFFER_API_KEY") or all(os.getenv(k) for k in ("IG_USER_ID","IG_HANDLE","META_TOKEN")):
         _,media,count=account()
         if already_done(media,now,slot):
             print("Slot already covered.")
             return
-        stats=audience(media,now)
+        stats={} if os.getenv("BUFFER_API_KEY") else audience(media,now)
         print("Audience signal available" if stats else "Not enough measured Reels yet")
     rows=collect()
     print(len(rows),"recent stories from",len({r["source"] for r in rows}),"feeds")
@@ -202,6 +205,9 @@ def post():
         print("Duplicate skipped")
         return
     caption="\n\n".join(data["script"]["lines"])+f'\n\nSource: {story["source"]} {story["link"]}\nAI-generated voice and graphics | {TAGS[story["topic"]]} #Brief{data["slot"].title()} #TechIndia'
+    if os.getenv("BUFFER_API_KEY"):
+        import buffer_reels
+        return buffer_reels.publish(uid,OUT/"reel.mp4",caption)
     publish(uid,OUT/"reel.mp4",caption)
 
 

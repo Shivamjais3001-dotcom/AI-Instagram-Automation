@@ -1,0 +1,77 @@
+"""Buffer transport. Only final MP4s leave the runner."""
+import base64
+import json
+import os
+from datetime import datetime, timedelta, timezone
+from main import call
+
+
+def auth():
+    return {"Authorization": "Bearer " + os.environ["BUFFER_API_KEY"]}
+
+
+def query(body):
+    response = call("https://api.buffer.com", {**auth(), "Content-Type": "application/json"},
+                    json.dumps({"query": body}).encode())
+    if response.get("errors") or not response.get("data"):
+        raise RuntimeError("Buffer query failed. Check permissions and schema.")
+    return response["data"]
+
+
+def account():
+    handle = os.environ["IG_HANDLE"].strip().lstrip("@").casefold()
+    if not handle:
+        raise ValueError("Instagram handle missing")
+    orgs = query("{ account { organizations { id } } }")["account"]["organizations"]
+    matches = []
+    for org in orgs:
+        oid = json.dumps(org["id"])
+        channels = query("{ channels(input:{organizationId:" + oid +
+                         "}) { id service name isDisconnected isLocked } }")["channels"]
+        for c in channels:
+            if c["service"] == "instagram" and c["name"].lstrip("@").casefold() == handle:
+                if c["isDisconnected"] or c["isLocked"]:
+                    raise ValueError("Instagram channel unavailable")
+                matches.append((org["id"], c["id"]))
+    if len(matches) != 1:
+        raise ValueError("Expected one matching Instagram channel")
+    org, channel = matches[0]
+    posts = query("{posts(first:50,input:{organizationId:" + json.dumps(org) +
+                  ",filter:{channelIds:[" + json.dumps(channel) +
+                  "]}}){edges{node{id text sentAt dueAt createdAt}}}}")["posts"]
+    media = []
+    for edge in posts["edges"]:
+        p = edge["node"]
+        if "#Brief" in (p["text"] or ""):
+            media.append(dict(id=p["id"], caption=p["text"], media_product_type="REELS",
+                              timestamp=p["sentAt"] or p["dueAt"] or p["createdAt"]))
+    return matches[0], media, None
+
+
+def publish(target, path, caption):
+    if os.getenv("AUTO_PUBLISH") != "yes" or os.getenv("GITHUB_EVENT_NAME") != "schedule":
+        raise ValueError("Scheduled publication disabled")
+    org, channel = target
+    if not 0 < path.stat().st_size <= 100_000_000 or path.name != "reel.mp4":
+        raise ValueError("Expected final Reel under 100 MB")
+    def encode(s):
+        return base64.b64encode(s.encode()).decode()
+    video = path.read_bytes()
+    asset = call("https://uploads.buffer.com/uploads", {
+        **auth(), "Tus-Resumable": "1.0.0", "Upload-Length": str(len(video)),
+        "Content-Type": "application/offset+octet-stream",
+        "Upload-Metadata": "filename " + encode(path.name) + ",organizationId " + encode(org)
+    }, video)
+    if asset.get("type") != "video" or asset.get("status") != "ready":
+        raise RuntimeError("Video not ready")
+    due = datetime.now(timezone.utc) + timedelta(minutes=5)
+    post = query('''mutation { createPost(input:{
+        schedulingType:automatic mode:customScheduled
+        metadata:{instagram:{type:reel shouldShareToFeed:true}}
+        channelId:%s text:%s dueAt:%s assets:[{video:{id:%s}}]
+    }) { ... on PostActionSuccess {post{id}} ... on MutationError {message} } }''' %
+        tuple(json.dumps(v) for v in (channel, caption, due.strftime("%Y-%m-%dT%H:%M:%S.000Z"),
+                                      asset["id"])))["createPost"]
+    if not post.get("post", {}).get("id"):
+        raise RuntimeError("Buffer did not confirm scheduling")
+    print("Buffer scheduled one Reel. Delivery is not yet confirmed.")

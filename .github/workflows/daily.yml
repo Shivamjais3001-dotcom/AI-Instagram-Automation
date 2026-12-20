@@ -32,6 +32,7 @@ jobs:
       - name: Rank fresh topics and check the script
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          BUFFER_API_KEY: ${{ secrets.BUFFER_API_KEY }}
           META_TOKEN: ${{ secrets.META_TOKEN }}
           IG_USER_ID: ${{ secrets.IG_USER_ID }}
         run: python daily.py plan
@@ -46,10 +47,11 @@ jobs:
         if: github.event_name == 'schedule' && vars.AUTO_PUBLISH == 'yes'
         env:
           HAS_VOICE: ${{ secrets.VOICE_REF_B64 != '' }}
+          HAS_BUFFER: ${{ secrets.BUFFER_API_KEY != '' }}
           HAS_TOKEN: ${{ secrets.META_TOKEN != '' }}
           HAS_ID: ${{ secrets.IG_USER_ID != '' }}
         run: |
-          if [[ -f out/daily/plan.json && -n "$IG_HANDLE" && "$HAS_VOICE" == true && "$HAS_TOKEN" == true && "$HAS_ID" == true ]]; then
+          if [[ -f out/daily/plan.json && -n "$IG_HANDLE" && "$HAS_VOICE" == true && ( "$HAS_BUFFER" == true || ( "$HAS_TOKEN" == true && "$HAS_ID" == true ) ) ]]; then
             echo "ok=yes" >> "$GITHUB_OUTPUT"
           else
             echo "No eligible script or incomplete configuration. No post."
@@ -69,6 +71,7 @@ jobs:
       - name: Publish to the verified Instagram account
         if: steps.ready.outputs.ok == 'yes'
         env:
+          BUFFER_API_KEY: ${{ secrets.BUFFER_API_KEY }}
           META_TOKEN: ${{ secrets.META_TOKEN }}
           IG_USER_ID: ${{ secrets.IG_USER_ID }}
           AUTO_PUBLISH: ${{ vars.AUTO_PUBLISH }}
