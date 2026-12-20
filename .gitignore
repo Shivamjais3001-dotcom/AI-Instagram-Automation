@@ -1,0 +1,12 @@
+.env*
+*.pem
+*credentials*.json
+secrets*
+__pycache__/
+.ipynb_checkpoints/
+.venv/
+out/
+*.mp4
+*.wav
+*.csv
+*.sqlite*
