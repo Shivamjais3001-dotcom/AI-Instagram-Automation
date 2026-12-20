@@ -71,7 +71,7 @@ def voice(line, i):
     cfg={"responseModalities":["AUDIO"],"speechConfig":{
         "voiceConfig":{"prebuiltVoiceConfig":{"voiceName":"Kore"}}}}
     part=generate(os.getenv("TTS_MODEL","gemini-3.8-flash-tts"),
-                  "Read in natural Indian Hinglish, briskly. Say only this line: "+line,cfg)
+                  line, cfg)
     audio=part["inlineData"]
     raw = base64.b64decode(audio["data"], validate=True)
     mime = audio["mimeType"].split(";")[0].lower()
