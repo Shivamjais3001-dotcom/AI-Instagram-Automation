@@ -44,7 +44,7 @@ jobs:
           retention-days: 2
       - name: Check readiness
         id: ready
-        if: github.event_name == 'schedule' && vars.AUTO_PUBLISH == 'yes'
+        if: (github.event_name == 'schedule' && vars.AUTO_PUBLISH == 'yes') || github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && contains(github.event.head_commit.message, '[render-check]'))
         env:
           HAS_VOICE: ${{ secrets.VOICE_REF_B64 != '' }}
           HAS_BUFFER: ${{ secrets.BUFFER_API_KEY != '' }}
@@ -68,8 +68,19 @@ jobs:
         env:
           VOICE_REF_B64: ${{ secrets.VOICE_REF_B64 }}
         run: python personal_voice.py
-      - name: Publish to the verified Instagram account
+      - name: Verify Reel duration and streams without uploading the file
         if: steps.ready.outputs.ok == 'yes'
+        run: |
+          python - <<'PYTHON'
+          import json,subprocess
+          info=json.loads(subprocess.check_output(["ffprobe","-v","error","-show_streams","-show_format","-of","json","out/daily/reel.mp4"]))
+          assert {"h264","aac"} <= {s["codec_name"] for s in info["streams"]}
+          duration=float(info["format"]["duration"])
+          assert 20 < duration < 43
+          print("Verified local Reel, seconds:",duration)
+          PYTHON
+      - name: Publish to the verified Instagram account
+        if: steps.ready.outputs.ok == 'yes' && github.event_name == 'schedule' && vars.AUTO_PUBLISH == 'yes'
         env:
           BUFFER_API_KEY: ${{ secrets.BUFFER_API_KEY }}
           META_TOKEN: ${{ secrets.META_TOKEN }}

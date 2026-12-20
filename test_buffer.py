@@ -31,3 +31,12 @@ class BufferTests(unittest.TestCase):
         b.publish(("o","c"),path,'test "caption"')
         self.assertEqual(call.call_args_list[0].args[2], b"test")
         self.assertIn(b"type:reel", call.call_args.args[2])
+
+    def test_metrics(self):
+        import daily
+        now = daily.datetime.now(daily.IST)
+        sample = dict(caption="#AIBrief", media_product_type="REELS",
+                      timestamp=(now-daily.timedelta(days=2)).isoformat(),
+                      metrics=[dict(type=k,value=v) for k,v in
+                               [("reach",500),("saves",4),("shares",6)]])
+        self.assertEqual(daily.audience([sample]*3,now),{"AI":20.0})

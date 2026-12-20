@@ -36,14 +36,20 @@ def account():
     if len(matches) != 1:
         raise ValueError("Expected one matching Instagram channel")
     org, channel = matches[0]
-    posts = query("{posts(first:50,input:{organizationId:" + json.dumps(org) +
+    post_query = ("{posts(first:50,input:{organizationId:" + json.dumps(org) +
                   ",filter:{channelIds:[" + json.dumps(channel) +
-                  "]}}){edges{node{id text sentAt dueAt createdAt}}}}")["posts"]
+                  "]}}){edges{node{id text sentAt dueAt createdAt}}}}")
+    try:
+        posts = query(post_query.replace("createdAt", "createdAt metrics{type value}"))["posts"]
+    except (RuntimeError, OSError):
+        print("Metrics unavailable, using post history only.")
+        posts = query(post_query)["posts"]
+    print("Buffer Instagram channel verified.")
     media = []
     for edge in posts["edges"]:
         p = edge["node"]
         if "#Brief" in (p["text"] or ""):
-            media.append(dict(id=p["id"], caption=p["text"], media_product_type="REELS",
+            media.append(dict(id=p["id"], caption=p["text"], media_product_type="REELS", metrics=p.get("metrics") or [],
                               timestamp=p["sentAt"] or p["dueAt"] or p["createdAt"]))
     return matches[0], media, None
 

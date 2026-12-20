@@ -51,8 +51,14 @@ def audience(media, now):
         if not timedelta(hours=24) <= age <= timedelta(days=30):
             continue
         try:
-            response = graph(m["id"]+"/insights?metric=reach,saved,shares")
-            counts = {r["name"]: r["values"][0]["value"] for r in response["data"]}
+            if "metrics" in m:
+                counts = {r["type"]: float(r["value"]) for r in m["metrics"] if r.get("value") is not None}
+                if not {"saves","shares","reach"} <= counts.keys():
+                    continue
+                counts["saved"] = counts["saves"]
+            else:
+                response = graph(m["id"]+"/insights?metric=reach,saved,shares")
+                counts = {r["name"]: r["values"][0]["value"] for r in response["data"]}
             if counts["reach"] >= 100:
                 rates[topic].append(1000*(counts["saved"]+counts["shares"])/counts["reach"])
         except (OSError, ValueError, KeyError, IndexError, TypeError):
@@ -141,7 +147,7 @@ def plan(slot):
         if already_done(media,now,slot):
             print("Slot already covered.")
             return
-        stats={} if os.getenv("BUFFER_API_KEY") else audience(media,now)
+        stats=audience(media,now)
         print("Audience signal available" if stats else "Not enough measured Reels yet")
     rows=collect()
     print(len(rows),"recent stories from",len({r["source"] for r in rows}),"feeds")
