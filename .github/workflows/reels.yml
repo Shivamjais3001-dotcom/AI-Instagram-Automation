@@ -9,21 +9,14 @@ on:
         type: choice
         options: [demo, news, preview]
         default: demo
-  schedule:
-    - cron: '37 3,14 * * *'
-    - cron: '37 8 * * *'
 permissions:
   contents: read
 concurrency:
-  group: tech-reels
+  group: tech-reel-tests
   cancel-in-progress: false
 jobs:
   reel:
-    if: >-
-      github.ref == 'refs/heads/main' &&
-      (github.event_name != 'schedule' ||
-       (vars.AUTO_PUBLISH == 'yes' &&
-        (github.event.schedule != '37 8 * * *' || vars.THIRD_REEL == 'yes')))
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 18
     steps:
@@ -51,13 +44,6 @@ jobs:
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: python main.py preview
-      - name: Scheduled publishing
-        if: github.event_name == 'schedule' && vars.AUTO_PUBLISH == 'yes'
-        env:
-          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-          META_TOKEN: ${{ secrets.META_TOKEN }}
-          IG_USER_ID: ${{ secrets.IG_USER_ID }}
-        run: python main.py publish
       - uses: actions/upload-artifact@v4
         if: github.event_name != 'schedule'
         with:
