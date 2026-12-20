@@ -1,32 +1,15 @@
 """Assemble individual explainers. No Instagram calls are made by the batch."""
 from pathlib import Path
-import subprocess
-import time
 import wave
-from urllib.request import urlopen
-from PIL import Image
 from lessons import LESSONS
 
 ROOT = Path("out")
 
 
 def photo_for(item, folder):
-    # Only known Pexels image IDs, never arbitrary URLs from news or a model.
-    number = int(item['photo'])
-    dest = folder / 'stock.jpg'
-    if not dest.exists():
-        url = f'https://images.pexels.com/photos/{number}/pexels-photo-{number}.jpeg?auto=compress&cs=tinysrgb&w=1200'
-        try:
-            with urlopen(url, timeout=20) as r:
-                raw = r.read(8000000)
-            import io
-            with Image.open(io.BytesIO(raw)) as im:
-                im.verify()
-            dest.write_bytes(raw)
-        except Exception as err:
-            print('Stock unavailable', type(err).__name__)
-            return None
-    return dest
+    """Use original AI artwork bundled with the renderer, even offline."""
+    index = next((i for i,x in enumerate(LESSONS) if x['slug']==item.get('slug')), 3)
+    item['photo_index']=index
 
 
 def prepare(item, folder):
@@ -34,8 +17,8 @@ def prepare(item, folder):
     folder.mkdir(exist_ok=True, parents=True)
     text = " ".join(item["script"])
     caption = text + f"\n\nSource: {item['source']} {item['url']}\nAI voice | Illustrative examples | #TechIndia #AI"
-    if photo_for(item, folder):
-        caption += f"\nPhoto: https://www.pexels.com/photo/{item['photo']}/"
+    photo_for(item,folder)
+    caption += "\nAI-generated visuals"
     (folder/'caption.txt').write_text(caption)
     wav = folder/'speech.wav'
     if not wav.exists():

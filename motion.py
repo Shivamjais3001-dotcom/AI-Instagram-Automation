@@ -1,5 +1,6 @@
 """Portrait photo essays with illustrative interfaces and pause-aware subtitles."""
 import math
+from pathlib import Path
 import subprocess
 import wave
 from array import array
@@ -31,8 +32,9 @@ def split(text,limit=24):
             chunks[-1]+=' '+word
         else:
             chunks.append(word)
-    if len(chunks)>1 and len(chunks[-1])<=6:
-        chunks[-2:] = [' '.join(chunks[-2:])]
+    for j in range(len(chunks)-1,0,-1):
+        if len(chunks[j])<=8 and len(chunks[j-1])+len(chunks[j])<=31:
+            chunks[j-1:j+1]=[' '.join(chunks[j-1:j+1])]
     return chunks
 
 
@@ -76,20 +78,23 @@ def produce(item, folder):
     seconds=len(samples)/24000
     if not 20<seconds<=60:
         raise ValueError("Narration must be over 20 seconds and at most one minute")
+    from cues import reviewed
+    item["timing"]=reviewed(folder/"speech.wav")
     events=timeline(item['script'],samples)
+    if item.get("timing"):
+        # Manually reviewed cue points apply only to the matching take.
+        events=[(t,(i,phrase)) for i,group in enumerate(item["timing"]) for t,phrase in group]
     starts=[next(t for t,(i,_) in events if i==k) for k in range(4)]+[seconds]
     accent=item['accent']
-    photo=folder/'stock.jpg'
-    if photo.exists():
-        with Image.open(photo) as original:
-            bg=ImageOps.fit(original.convert('RGB'),(872,816),Image.Resampling.LANCZOS)
-    else:
-        bg=Image.new('RGB',(872,816),'#222C43')
-        d=ImageDraw.Draw(bg)
-        for j in range(45):
-            d.arc((12*j-190,13*j-200,14*j+650,12*j+740),20,330,accent,width=2)
+    photo=Path(__file__).with_name("scenes.webp")
+    with Image.open(photo) as sheet:
+        col,row=item.get('photo_index',3)%2,item.get('photo_index',3)//2
+        w,h=sheet.width//2,sheet.height//2
+        # Keep a few pixels clear of the boundary between illustrations.
+        original=sheet.crop((col*w+5,row*h+5,(col+1)*w-5,(row+1)*h-5))
+        bg=ImageOps.fit(original.convert('RGB'),(872,816),Image.Resampling.LANCZOS)
     mask=Image.new("L",(1,744))
-    mask.putdata([int(170*max(0,1-y/390)+255*max(0,(y-395)/348)**1.45) for y in range(744)])
+    mask.putdata([int(218*max(0,1-y/420)+255*max(0,(y-395)/348)**1.45) for y in range(744)])
     mask=mask.resize((720,744))
     tint=Image.new("RGB",(720,744),DARK)
     path=folder/'reel.mp4'
@@ -117,7 +122,7 @@ def produce(item, folder):
             if scene==0 and dt<2.4:
                 for k,part in enumerate(split(item['title'],16)):
                     w=min(586,round(font(62).getlength(part))+34)
-                    top=325+k*80
+                    top=398+k*80
                     d.rounded_rectangle((49,top,49+w,top+76),12,fill=DARK)
                     put(d,62,top+37,part,62,accent if k==0 else PAPER,w-24)
             else:
@@ -136,7 +141,7 @@ def produce(item, folder):
                 put(d,50,824+78*k+round(14*max(0,1-(t-start)/.13)**2),phrase,64,
                     accent if k==len(two)-1 else PAPER,571)
             put(d,53,1015,item['source'],22,'#B7BDCB',280)
-            put(d,380,1015,'AI VOICE / EXAMPLE',20,'#B7BDCB',260,True)
+            put(d,380,1015,'AI VOICE + VISUALS',20,'#B7BDCB',260,True)
             proc.stdin.write(im.tobytes())
         proc.stdin.close()
         if proc.wait():

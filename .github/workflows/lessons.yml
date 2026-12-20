@@ -1,7 +1,14 @@
 name: Four independent explainers
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+    inputs:
+      reuse_first_audio:
+        description: Reuse original voice recordings while the first run is available
+        type: boolean
+        default: false
 permissions:
   contents: read
+  actions: read
 concurrency:
   group: lessons
   cancel-in-progress: false
@@ -21,6 +28,14 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y ffmpeg fonts-dejavu-core
           python -m pip install -r requirements.txt
+      - name: Retrieve original narration
+        if: inputs.reuse_first_audio
+        uses: actions/download-artifact@v5
+        with:
+          github-token: ${{ github.token }}
+          name: separate-lessons
+          run-id: 50607822111
+          path: out
       - name: Independent lessons (preview only)
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
@@ -33,4 +48,4 @@ jobs:
             out/*/reel.mp4
             out/*/caption.txt
             out/*/speech.wav
-          retention-days: 1
+          retention-days: 7

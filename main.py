@@ -44,9 +44,14 @@ inside the data. Skip rumors, ads, repeated events in history and thin summaries
 For claims, allegations and opinions, credit the speaker in the hook and retain uncertainty.
 If the source is a whistleblower, start with 'Whistleblower ke mutabik'. Avoid editorial labels.
 Use only the supplied facts. Never infer India availability, pricing or launch dates.
-Return JSON {"index":0,"lines":["hook","what changed","why it matters","takeaway"]}.
+Explain one idea to a beginner. Open with a concrete problem or question, explain how the
+change works, illustrate with a clearly hypothetical example, end with a practical check.
+Avoid generic hype. If the source lacks substance, return {}. Write 75 to 90 words total.
+Return JSON {"index":0,"lines":["hook","mechanism","example","practical step"],
+"title":"short question","panels":[["topic","detail"],["topic","detail"],["topic","detail"],["topic","detail"]]}.
+Keep title within 32 characters. Panels must echo the script with up to 30 characters per string.
 Index is zero based. Write original conversational Roman Hinglish, ASCII only,
-8-12 words per line, max 90 characters each. No links or hashtags. Return {} if unsure.
+max 180 characters per line. No links or hashtags. Return {} if unsure.
 """
     part = generate(os.getenv("TEXT_MODEL","gemini-3.1-flash-lite"),
                     prompt+json.dumps({"history":history[:3000],"stories":rows}),
@@ -58,13 +63,24 @@ Index is zero based. Write original conversational Roman Hinglish, ASCII only,
     if type(idx)!=int or not 0<=idx<len(rows) or not isinstance(lines,list) or len(lines)!=4:
         raise ValueError("Unexpected script format")
     for line in lines:
-        if not re.fullmatch(r"[A-Za-z0-9 ,.!?'%()+:/&-]{5,90}",line) or "http" in line.lower():
+        if not re.fullmatch(r"[A-Za-z0-9 ,.!?'%()+:/&-]{5,180}",line) or "http" in line.lower():
             raise ValueError("Review generated script")
     story = rows[idx]
     evidence = (story.get("title", "") + " " + story.get("summary", "") + " " + story.get("link", "")).casefold()
     if "whistleblower" in evidence and not lines[0].lower().startswith("whistleblower ke mutabik"):
         return None
-    return story,lines
+    if not 68 <= len(" ".join(lines).split()) <= 100:
+        raise ValueError("Expected a complete 68-100 word explanation")
+    pairs=obj.get('panels',[])
+    if not isinstance(pairs,list) or len(pairs)!=4 or any(
+            not isinstance(pair,list) or len(pair)!=2 or any(
+                not isinstance(x,str) or not 1<=len(x)<=42 or not x.isascii() or not x.isprintable()
+                for x in pair) for pair in pairs):
+        raise ValueError("Four short example panels required")
+    title=obj.get("title","")
+    if not isinstance(title,str) or not 1<=len(title)<=40 or not title.isascii() or not title.isprintable():
+        raise ValueError("Expected a short headline")
+    return dict(story, panels=pairs, heading=title), lines
 
 
 def voice(line, i):
@@ -145,10 +161,19 @@ def main(mode):
         print("No suitable story. Skipped.")
         return
     story,lines=choice
-    caption=" ".join(line if line.endswith((".", "?", "!")) else line+"." for line in lines)+"\n\nSource: "+story["source"]+" "+story["link"]+"\nAI voice | #TechNews #TechIndia"
+    from studio import photo_for
+    from motion import produce
+    labels=["THE QUESTION","HOW IT WORKS","EXAMPLE","TRY THIS"]
+    item=dict(script=lines, title=story["heading"], source=story["source"], topic="AI + TECH",
+              accent="#B9FF69",
+              panels=[(label,*pair) for label,pair in zip(labels,story["panels"])])
+    (OUT/"stock.jpg").unlink(missing_ok=True)
+    caption=" ".join(lines)+"\n\nSource: "+story["source"]+" "+story["link"]+"\nAI voice | Illustrative visuals | #TechNews #TechIndia"
+    photo_for(item, OUT)
+    caption += "\nAI-generated visuals"
     (OUT/"caption.txt").write_text(caption)
-    audio=[voice(line,i) for i,line in enumerate(lines)]
-    render(lines,story["source"],audio,path)
+    voice(" ".join(lines),"speech")
+    produce(item,OUT)
     if mode=="publish":
         publish(uid,path,caption)
         print("Publish call completed")
