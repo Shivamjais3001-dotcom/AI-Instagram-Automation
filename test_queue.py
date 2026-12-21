@@ -107,3 +107,23 @@ class QueueTests(TestCase):
         with patch.dict(os.environ,PUBLISH_CURRENT="true"):
             self.assertTrue(recovery.live_event())
             self.assertFalse(recovery.rolling())
+
+    @patch("daily.time.sleep")
+    @patch("daily.generate")
+    def test_transient_model_outage(self,generate,sleep):
+        from urllib.error import HTTPError
+        generate.side_effect=[HTTPError("example",503,"Unavailable",{},None),{"text":'{"supported":false}'}]
+        self.assertFalse(daily.ask("review",{})["supported"])
+        one,two=generate.call_args_list
+        self.assertNotEqual(one.args[0],two.args[0])
+        self.assertEqual(one.args[1:],two.args[1:])
+
+    @patch("daily.generate")
+    def test_no_retry_on_auth_or_quota(self,generate):
+        from urllib.error import HTTPError
+        for code in (401,403,429):
+            generate.reset_mock()
+            generate.side_effect=HTTPError("example",code,"unavailable",{},None)
+            with self.assertRaises(HTTPError):
+                daily.ask("review",{})
+            generate.assert_called_once()
