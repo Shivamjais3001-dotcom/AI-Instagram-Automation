@@ -266,7 +266,7 @@ def frame(edit,sections,cues,name,duration,t):
     end=sections[k+1][0] if k+1<len(sections) else duration
     age=t-start
     p=min(1,age/max(.01,end-start))
-    cover=t<1.25
+    cover=t<edit.get('opening',1.25)
     kind=edit['shots'][k]
     seed=edit['seed']
     a=palette[kind][2]
@@ -286,6 +286,8 @@ def frame(edit,sections,cues,name,duration,t):
         layer=layer.rotate(4*sin(4*p+1),Image.Resampling.BICUBIC)
     layer=layer.resize((round(560*zoom),round(530*zoom)),Image.Resampling.BICUBIC)
     flip=kind in ('bill','search','space') if cover else ((seed+k)%3==0)
+    if cover and edit.get('reverse_cover'):
+        flip=not flip
     y=(500 if flip else 676) if cover else 513
     x=346+int(9*sin(4*p+seed%12))
     im.paste(layer,(x-layer.width//2,y-layer.height//2),layer)
@@ -299,7 +301,9 @@ def frame(edit,sections,cues,name,duration,t):
         text(d,347,y,sub,43,a,554)
         text(d,347,1014,'@'+name.lstrip('@'),22,white,400,True)
     else:
-        if edit["lesson"] or kind in ("bill","pages","split","search"):
+        if k==3 and edit.get("takeaway"):
+            text(d,346,182,"Try this  /  "+title,35,a,550)
+        elif edit["lesson"] or kind in ("bill","pages","split","search"):
             text(d,346,182,title,37,a,550)
         else:
             text(d,346,182,edit["cover"][1],27,a,510,True)

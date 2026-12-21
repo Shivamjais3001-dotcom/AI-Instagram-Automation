@@ -56,4 +56,8 @@ Target times are **09:07, 14:07 and 20:07 IST**. GitHub checks hourly at minute 
 
 With insights access the workflow weighs median saves plus shares per thousand accounts reached by topic across up to 24 recent items, age 1–30 days, reach at least 100, with at least three qualifying Reels per category. It sends only aggregate engagement signals and previous Brief hooks to the ranking model. No comments or direct messages are used. A lack of data is not evidence of low demand.
 
+Before producing a new Reel, the planner compares delivered posts aged 24 hours to under 15 days. It prefers follow conversion, saves and shares for story and hook selection, and viewing fraction for pace. If those comparisons lack data, relative views (or reach) within age bands of 1–3, 3–7 and 7–15 days can guide choices even below 100 reach. Each variant needs three observations. A fifth of slots test alternatives to a preferred hook or pace.
+
+The following are experimental thresholds, not Instagram recommendations. A median drop above 30% across two groups of three in the freshest eligible age band (prior median at least ten) tests a new opening layout and everyday use case. A median watch fraction below 35% across three recent Reels prioritizes a faster opening and an alternate pacing test. Three measured zero-follow posts prompt a reusable tip and occasional follow invitation. Missing metrics are excluded. Decisions apply to new renders only. The system uses rules, does not retrain a model and cannot attribute changes to a single editing decision.
+
 For the first 30 days measure net follows, saves, shares and viewing time weekly. The follower goal is aspirational. Do not buy followers or automate engagement.

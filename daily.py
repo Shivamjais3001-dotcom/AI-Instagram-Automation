@@ -124,7 +124,8 @@ def shortlist(rows, media, stats):
     prompt="""Pick THREE when there is enough material. Consider phones, apps, consumer tools, AI, science and developer products. Rank up to THREE distinct AI and tech events for Indian students,
 developers and working professionals. Prefer original evidence, novelty, practical benefit,
 India relevance and a concrete demo. Favor useful information over hype. Use the median
-shares+saves per 1000 reached as a soft tiebreaker only. Empty metrics means no audience data.
+shares+saves per 1000 reached and preferred_topic_if_equally_new_and_useful as soft tiebreakers.
+Use editorial_test when provided. Avoid the same subject as the most recent hook if equally useful options exist. Empty metrics means no audience data.
 Exclude repeated events across publishers or earlier hooks, ads, allegations, financial or medical
 advice, rumors and security exploits. Never invent events. One result per event.
 Return JSON {"picks":[{"index":0,"topic":"Tools","reason":"short Hinglish rationale"}]}.
@@ -146,8 +147,13 @@ Zero based index into stories. Topic must be AI, Tools or Tech. Fewer picks OK."
 def outline(story, style=None):
     data = {k:story[k] for k in ("title","summary","source","date")}
     hook = "a concrete viewer question" if not style or style["hook"]==growth.HOOKS[0] else "a short factual outcome first, no opening question"
+    guidance={
+        "discovery":"Connect the hook to a familiar daily problem. Use a specific, short cover headline. ",
+        "retention":"Show the payoff in the first sentence. Avoid introductions. Aim for 65-69 words. ",
+        "conversion":"End on a reusable instruction viewers can try today. ",
+    }.get((style or {}).get("state"),"")
     revision="Try a simpler angle with four short headings and everyday words. Keep every factual check. " if story.get("retry") else ""
-    obj=ask(revision+"Start the first line and heading with "+hook+". Make the first 6 words specific. "+"""Use only the source facts. Skip if insufficient for an educational Reel.
+    obj=ask(guidance+revision+"Start the first line and heading with "+hook+". Make the first 6 words specific. "+"""Use only the source facts. Skip if insufficient for an educational Reel.
 Return {} or JSON {"lines":["...","...","...","..."],"voice":["...","...","...","..."],
 "headings":["...","...","...","..."]}. Four beats: opening hook, sourced change,
 one clearly hypothetical example, actionable check or limitation. Use conversational
@@ -211,7 +217,11 @@ def plan(slot):
             return
         stats=audience(media,now)
         print("Audience signal available" if stats else "Not enough measured Reels yet")
-    style=growth.choose(slot,media,due)
+    style=growth.choose(slot,media,due,measured_at=now)
+    if style["state"]=="discovery":
+        stats["editorial_test"]="Prefer a new practical problem with a visible before and after."
+    elif style["state"]=="conversion":
+        stats["editorial_test"]="Prefer repeatable tips viewers can save and use again."
     if style["topic"]:
         stats["preferred_topic_if_equally_new_and_useful"]=next(k for k,v in TAGS.items() if v==style["topic"])
     picks=[]
@@ -238,6 +248,8 @@ def plan(slot):
     else:
         print("Verified news script prepared.")
     edit=direction.direct(story,script,due.date(),slot,style["cut"]==growth.CUTS[0],online=True)
+    growth.apply_edit(style,edit)
+    print("Selected edit:",edit["pace"],edit["framing"],edit["transition"])
     (OUT/"plan.json").write_text(json.dumps(dict(script=script,story=story,style=style,edit=edit,
         slot=slot,day=due.date().isoformat(),target=due.isoformat() if advance else None),ensure_ascii=False))
 

@@ -16,7 +16,7 @@ on:
         default: false
   push:
     branches: [main]
-    paths: ['.github/workflows/daily.yml', 'daily.py', 'news.py', 'buffer_reels.py', 'recovery.py', 'test_queue.py', 'direction.py', 'graphics.py', 'test_direction.py']
+    paths: ['.github/workflows/daily.yml', 'daily.py', 'news.py', 'buffer_reels.py', 'recovery.py', 'test_queue.py', 'direction.py', 'graphics.py', 'test_direction.py', 'growth.py', 'test_feedback.py']
 permissions:
   contents: read
 concurrency:

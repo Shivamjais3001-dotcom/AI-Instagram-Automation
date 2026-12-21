@@ -18,10 +18,11 @@ def measurements(post):
     result = {}
     for row in post.get("metrics") or []:
         try:
+            if row.get("value") is None: continue
             value = float(row["value"])
             if math.isfinite(value) and value >= 0:
                 result[row["type"]] = value
-        except (KeyError, TypeError, ValueError):
+        except (KeyError, TypeError, ValueError, AttributeError):
             continue
     length = post.get("duration")
     if length and 20 <= length <= 43 and "averageTimeWatched" in result:
@@ -51,10 +52,13 @@ def preference(rows, tags, metrics):
 def analyse(media, now):
     rows, seen, cohorts = [], set(), [[], []]
     for post in media:
-        if not post.get("sent") or post["id"] in seen:
+        if not post.get("sent") or post.get("media_product_type","REELS")!="REELS" or not post.get("id") or post["id"] in seen:
             continue
         seen.add(post["id"])
-        age = (now - datetime.fromisoformat(post["timestamp"].replace("Z","+00:00"))).total_seconds()/86400
+        try:
+            age = (now - datetime.fromisoformat(post["timestamp"].replace("Z","+00:00"))).total_seconds()/86400
+        except (ValueError,KeyError,AttributeError,TypeError):
+            continue
         if not 1 <= age < 15:
             continue
         m = measurements(post)
@@ -95,7 +99,78 @@ def nightly():
     print("Nightly analysis completed. No publishing.")
 
 
-def choose(slot, media, now):
+def feedback(media, now):
+    """Use live, age-matched samples. Never infer a zero from a missing metric."""
+    groups = {0: [], 1: [], 2: []}
+    seen = set()
+    recent = []
+    available = set()
+    for post in media:
+        if not post.get("sent") or post.get("media_product_type","REELS") != "REELS":
+            continue
+        if not post.get("id") or post["id"] in seen:
+            continue
+        try:
+            stamp = datetime.fromisoformat(post["timestamp"].replace("Z","+00:00"))
+            age = (now-stamp).total_seconds()/86400
+        except (AttributeError,KeyError,ValueError,TypeError):
+            continue
+        if not 1 <= age < 15:
+            continue
+        seen.add(post["id"])
+        values = measurements(post)
+        available.update(values)
+        tags = set(post.get("caption","").split())
+        row = (age,tags,values)
+        groups[0 if age<3 else 1 if age<7 else 2].append(row)
+        recent.append(row)
+    recent.sort(key=lambda row:row[0])
+    # Match by age band before comparing relative exposure across formats.
+    relative = []
+    dip = None
+    for group in groups.values():
+        group.sort(key=lambda row:row[0])
+        for key in ("views","reach"):
+            cohort = [(tags,m[key]) for _,tags,m in group if key in m]
+            if len(cohort)<6:
+                continue
+            baseline = median(v for _,v in cohort)
+            if baseline>0:
+                relative.extend((tags,{"exposure":min(4,v/baseline)}) for tags,v in cohort)
+            previous = median(v for _,v in cohort[3:6])
+            if dip is None:
+                dip=previous>=10 and median(v for _,v in cohort[:3]) < .7*previous
+            break
+
+    watch = [m["watch_fraction"] for _,_,m in recent[:3] if "watch_fraction" in m]
+    weak_watch = len(watch)==3 and median(watch)<.35
+    low_follows = (len(recent)>=3 and all(m.get("follows")==0 for _,_,m in recent[:3]))
+    state = ("retention" if weak_watch else "discovery" if dip else
+             "conversion" if low_follows else "explore")
+    def winner(tags):
+        return preference(relative,tags,[("exposure",.20)])
+    return dict(state=state, hook=winner(HOOKS),cut=winner(CUTS),topic=winner(TOPICS),
+                last_hook=next((t for t in HOOKS if recent and t in recent[0][1]),None),
+                last_cut=next((t for t in CUTS if recent and t in recent[0][1]),None),
+                signals=sorted(available & {"views","reach","watch_fraction","follows","saves","shares"}))
+
+
+def apply_edit(style,edit):
+    # Creator examples guide composition. The actual pacing follows our measured test.
+    quick=style["cut"]==CUTS[0]
+    edit["pace"]="snappy" if quick else "steady"
+    if style["state"]=="retention":
+        edit.update(framing="detail",transition="cut",opening=.80)
+    elif style["state"]=="discovery":
+        edit.update(opening=1.05,reverse_cover=True)
+    if style["state"]=="conversion":
+        edit["takeaway"]=True
+    return edit
+
+
+def choose(slot, media, now, measured_at=None):
+    measured_at = measured_at or now
+    report = feedback(media,measured_at)
     result = {}
     try:
         cached = json.loads(FILE.read_text())
@@ -103,8 +178,16 @@ def choose(slot, media, now):
             result = cached
     except (OSError, ValueError):
         pass
-    if not result:
-        result = analyse(media, now)
+    if media or not result:
+        result = analyse(media,measured_at)
+    if media:
+        available={m["type"] for p in media if p.get("sent") for m in (p.get("metrics") or [])
+                   if isinstance(m,dict) and m.get("type") in ("views","reach","follows","saves","shares","averageTimeWatched") and m.get("value") is not None}
+        print("Buffer fields present:",",".join(sorted(available)) or "none")
+    for key in ("hook","cut","topic"):
+        result[key]=result.get(key) or report[key]
+    print("Available mature metrics:", ",".join(report["signals"]) or "waiting")
+    print("Editing experiment:", report["state"])
     i = now.date().toordinal()*3 + (SLOTS.index(slot) if slot in SLOTS else 0)
     def variant(key, options, cycle):
         best = result.get(key)
@@ -112,8 +195,15 @@ def choose(slot, media, now):
             return options[(i//cycle)%2]
         # Reserve one slot in five for the alternate format.
         return options[1-options.index(best)] if i%5 == (cycle-1) else best
-    return {"invite":result.get("invite") is True and i%3!=0, "hook":variant("hook",HOOKS,1),"cut":variant("cut",CUTS,2),
-            "topic":result.get("topic") if result.get("topic") in TOPICS else None}
+    hook,cut=variant("hook",HOOKS,1),variant("cut",CUTS,2)
+    state=report["state"]
+    if state=="discovery" and not result.get("hook") and report["last_hook"]:
+        hook=HOOKS[1-HOOKS.index(report["last_hook"])]
+    if state=="retention" and not result.get("cut"):
+        cut=CUTS[1] if report["last_cut"]==CUTS[0] else CUTS[0]
+    return {"invite":(result.get("invite") is True or state=="conversion") and i%3!=0,
+            "state":state, "hook":hook, "cut":cut,
+            "topic":result.get("topic") if result.get("topic") in TOPICS and (not media or i%5!=3) else None}
 
 
 if __name__=="__main__":
