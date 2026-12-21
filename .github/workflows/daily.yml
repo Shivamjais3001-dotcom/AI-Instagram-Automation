@@ -19,7 +19,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: tech-reels
+  group: ${{ github.event_name == 'push' && 'tech-reels-validation' || 'tech-reels' }}
   cancel-in-progress: false
 jobs:
   daily:
@@ -40,7 +40,10 @@ jobs:
       - run: python -m pip install -r requirements.txt
       - name: Validate automation on changes
         if: github.event_name == 'push'
-        run: python -m unittest
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y ffmpeg fonts-dejavu-core
+          python -m unittest
       - name: Load latest format choices
         uses: actions/cache/restore@v4
         continue-on-error: true
