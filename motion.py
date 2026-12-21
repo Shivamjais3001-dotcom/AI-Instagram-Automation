@@ -141,7 +141,6 @@ def produce(item, folder):
                 put(d,50,824+78*k+round(14*max(0,1-(t-start)/.13)**2),phrase,64,
                     accent if k==len(two)-1 else PAPER,571)
             put(d,53,1015,item['source'],22,'#B7BDCB',280)
-            put(d,380,1015,'AI VOICE + VISUALS',20,'#B7BDCB',260,True)
             proc.stdin.write(im.tobytes())
         proc.stdin.close()
         if proc.wait():

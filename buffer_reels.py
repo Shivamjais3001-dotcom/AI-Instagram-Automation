@@ -106,7 +106,7 @@ def publish(target, path, caption, target_time=None):
     post = query('''mutation { createPost(input:{
         schedulingType:automatic mode:customScheduled
         metadata:{instagram:{type:reel shouldShareToFeed:true isAiGenerated:true}}
-        channelId:%s text:%s dueAt:%s assets:[{video:{id:%s}}]
+        channelId:%s text:%s dueAt:%s assets:[{video:{id:%s metadata:{thumbnailOffset:400}}}]
     }) { ... on PostActionSuccess {post{id}} ... on MutationError {message} } }''' %
         tuple(json.dumps(v) for v in (channel, caption, due.strftime("%Y-%m-%dT%H:%M:%S.000Z"),
                                       asset["id"])))["createPost"]

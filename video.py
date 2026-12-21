@@ -35,7 +35,7 @@ def background(source):
     d.text((639,151),"AI  /  TECH",GRAY,font(19,True),anchor="rm")
     d.line((56,966,632,966),"#2C4056",2)
     d.text((56,995),source,WHITE,font(21),anchor="lm")
-    tag = ("OFFLINE DEMO" if source=="Demo" else "AI VOICE")
+    tag = ("OFFLINE DEMO" if source=="Demo" else "")
     d.text((634,995),tag,MINT,font(17,True),anchor="rm")
     return im
 

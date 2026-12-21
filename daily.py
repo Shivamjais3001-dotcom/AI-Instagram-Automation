@@ -12,6 +12,7 @@ from main import generate, graph, publish
 from news import collect
 import growth
 import recovery
+import direction
 import time
 
 OUT = Path("out/daily")
@@ -236,7 +237,8 @@ def plan(slot):
         print("Reviewed educational explainer selected:",story["title"])
     else:
         print("Verified news script prepared.")
-    (OUT/"plan.json").write_text(json.dumps(dict(script=script,story=story,style=style,
+    edit=direction.direct(story,script,due.date(),slot,style["cut"]==growth.CUTS[0],online=True)
+    (OUT/"plan.json").write_text(json.dumps(dict(script=script,story=story,style=style,edit=edit,
         slot=slot,day=due.date().isoformat(),target=due.isoformat() if advance else None),ensure_ascii=False))
 
 
@@ -255,8 +257,8 @@ def finish(data, wavs):
     from graphics import render
     from motion import split
     script=data["script"]
-    quick=data.get("style",{}).get("cut")==growth.CUTS[0]
-    sequence=["chip","network","orb","chip"] if quick else ["orb","chip","network","orb"]
+    edit=data["edit"]
+    quick=edit["pace"]=="snappy"
     cues,scenes=[],[]
     elapsed=0
     with wave.open(str(OUT/"combined.wav"),"wb") as output:
@@ -269,9 +271,7 @@ def finish(data, wavs):
                 if not 1.5<=duration<=18:
                     raise ValueError("Unexpected phrase length")
                 output.writeframes(w.readframes(w.getnframes()))
-            scenes.append((elapsed,sequence[n],script["headings"][n]))
-            if quick and duration >= 5:
-                scenes.append((elapsed+duration/2, "orb" if sequence[n]!="orb" else "network",script["headings"][n]))
+            scenes.append((elapsed,script["headings"][n]))
             chunks=split(script["lines"][n],17 if quick else 26)
             for chunk in chunks:
                 cues.append((elapsed,chunk))
@@ -279,11 +279,11 @@ def finish(data, wavs):
     print("Raw narration seconds:", round(elapsed,2))
     tempo=narration_tempo(elapsed)
     cues=[(t/tempo,chunk) for t,chunk in cues]
-    scenes=[(t/tempo,kind,title) for t,kind,title in scenes]
+    scenes=[(t/tempo,title) for t,title in scenes]
     subprocess.run(["ffmpeg","-loglevel","error","-y","-i",str(OUT/"combined.wav"),"-af",
                     f"atempo={tempo:.6f},highpass=f=75,acompressor=threshold=0.14:ratio=2:attack=12:release=160,loudnorm=I=-16:TP=-1.8:LRA=5",
                     "-ar","48000","-ac","1",str(OUT/"voice.wav")],check=True)
-    render(OUT/"voice.wav",OUT/"reel.mp4",cues,scenes,os.getenv("IG_HANDLE","Tech Brief"))
+    render(OUT/"voice.wav",OUT/"reel.mp4",cues,scenes,os.getenv("IG_HANDLE","Tech Brief"),edit)
 
 
 def receipts():
@@ -321,7 +321,7 @@ def post():
         print("Duplicate skipped")
         return
     style=data["style"]
-    caption="\n\n".join(data["script"]["lines"])+f'\n\nSource: {story["source"]} {story["link"]}\nAI-generated voice and graphics | {TAGS[story["topic"]]} #Brief{data["slot"].title()} #TechIndia {style["hook"]} {style["cut"]}'
+    caption="\n\n".join(data["script"]["lines"])+f'\n\nSource: {story["source"]} {story["link"]}\n{TAGS[story["topic"]]} #Brief{data["slot"].title()} #TechIndia {style["hook"]} {style["cut"]}'
     if story.get("educational"):
         caption="AI Explainer | "+caption
     if style.get("invite"):
