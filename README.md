@@ -2,7 +2,7 @@
 
 [Open the demo in Colab](https://colab.research.google.com/github/Shivamjais3001-dotcom/AI-Instagram-Automation/blob/main/Start.ipynb) · [Actions](../../actions) · [Repository secrets](../../settings/secrets/actions)
 
-Each news run creates at most one standalone Reel. A single narration covers a question, how it works, a concrete example and a practical check. The renderer accepts more than 20 and up to 60 seconds of speech. Short or incomplete stories are skipped or flagged. The offline demo is a separate silent layout test.
+Each publishing pass creates at most one standalone Reel. [Daily operation](#daily-faceless-tech) covers the two-pass automation. A single narration covers a question, how it works, a concrete example and a practical check. The renderer accepts more than 20 and up to 60 seconds of speech. Short or incomplete stories are skipped or flagged. The offline demo is a separate silent layout test.
 
 ## Four independent videos
 
@@ -31,14 +31,29 @@ Tests use fake API responses and real video rendering. The news command checks t
 
 ## Daily faceless tech
 
-The daily workflow refreshes a public shortlist at about 09:07, 14:07 and 20:07 IST and attempts at most one Reel per slot. A workflow change on main also runs a shortlist test. The public daily-news artifact contains only topic titles, source links, dates, categories and short reasons. Set PAUSE_DAILY=yes in Actions variables to suspend the workflow. Watch free-tier limits and keep paid billing disabled. Scheduling and CPU processing may delay delivery.
+[Workflow history](../../actions/workflows/daily.yml) · [Workflow source](.github/workflows/daily.yml) · [Timing and recovery tests](test_queue.py)
 
-Daily publishing uses only the personal speech model and procedural graphics. It never uses the stock demo voice or a portrait. The older Tech Reels and independent lessons workflows are separate examples with generic narration. The latest source summary and script go through a second model check, which can miss factual mistakes. The system skips insufficient evidence, duplicates and unavailable configuration. Automated posting carries editorial risk.
+Each Reel uses a private voice reference for synthetic Hindi narration and animated graphics. The daily renderer uses no portrait. The demo workflows above are separate. Public source artifacts contain shortlist metadata only. A second model reviews news scripts against source summaries. It can miss mistakes. When no script passes, the workflow can use a reviewed educational explainer labeled as such. It stops if the reviewed pool is exhausted.
 
-1. Use a professional Instagram account connected to a Facebook Page. In Meta for Developers configure Facebook Login for Business. Provide a Facebook user token with permissions for the Page, Instagram publishing and analytics (instagram_basic, instagram_content_publish, instagram_manage_insights, pages_read_engagement and pages_show_list for discovery, subject to your app setup). Use IG_USER_ID for the numeric Instagram ID. Renew expired credentials.
-2. In GitHub Actions secrets store GEMINI_API_KEY, IG_USER_ID, META_TOKEN and VOICE_REF_B64 (a short, mono, base64-encoded Ogg Opus reference of your own voice). Encoding is not encryption. Never commit recordings or paste keys or the reference into issues. Only trust reviewed workflow code with these secrets. Synthetic narration is disclosed in the caption.
-3. Set the IG_HANDLE variable to the target username. The account must match. For a private rehearsal run python daily.py plan followed by python personal_voice.py with the required environment variables, FFmpeg, DejaVu fonts and voice dependencies from the workflow. Review out/daily/reel.mp4. No publishing occurs during rehearsal.
-4. AUTO_PUBLISH=yes enables scheduled publishing without individual approval. Remove the variable and cancel active runs to stop. Only the current slot can publish. Check Instagram before retrying any interrupted job.
-5. With insights access the workflow weighs median saves plus shares per thousand accounts reached by topic across up to 24 recent items, age 1–30 days, reach at least 100, with at least three qualifying Reels per category. It sends only aggregate engagement signals and previous Brief hooks to the ranking model. No comments or direct messages are used. A lack of data is not evidence of low demand.
+### Configure once
+
+1. Connect the Instagram professional account in Buffer for automatic publishing. Give the Buffer API key account and post read access, post and media upload write access, and insights access for measurement. Keep track of key expiry and replace expiring keys in Actions secrets.
+2. Store `BUFFER_API_KEY`, `GEMINI_API_KEY` and `VOICE_REF_B64` in repository Actions secrets. Use a short mono Ogg Opus reference of your own voice encoded in base64. Never commit recordings or paste secret values into issues. Review workflow changes before granting access to these secrets.
+3. Set the Actions variable `IG_HANDLE` to the exact target username. The workflow checks that one matching Instagram channel is available. Leave both manual inputs unchecked to rehearse without publishing. For a local preview, run `python daily.py plan` then `python personal_voice.py` with the workflow dependencies and review `out/daily/reel.mp4`.
+4. Set `AUTO_PUBLISH=yes` to allow live publishing. Keep paid billing disabled if using free quotas. The optional direct Meta path uses `IG_USER_ID` and `META_TOKEN` instead of Buffer and supports current-slot posting only.
+
+### How the queue works
+
+Target times are **09:07, 14:07 and 20:07 IST**. GitHub checks hourly at minute 07 IST and has extra checks at 09:53, 14:53 and 20:53. GitHub can delay or drop triggers. Each scheduled run makes up to two sequential passes, checking sent and scheduled posts before planning and again before submission. It prioritizes the current open slot and looks ahead up to 16 hours. Late runs may post after the target time. A prolonged outage can still leave gaps.
+
+### Verify and recover
+
+- In Actions, expand **Publish to the verified Instagram account**. A successful build or preview does not prove delivery. For an advance booking, check the date and time in Buffer Queue. For publication, check Buffer Sent and open the Instagram link. Match the account, date and slot hashtag. Ignore simulated links in unit tests.
+- If a slot is missing, inspect active runs, Buffer Queue and Sent, and Instagram first. In **Run workflow** on main, select **Publish one Reel** for the current open slot only, or **Fill up to two open Buffer slots** to run the rolling planner. Both options authorize live posts. After a timeout check for an existing post before trying again.
+- To pause, set `PAUSE_DAILY=yes`, disable `AUTO_PUBLISH`, and cancel active runs. Review and pause or remove pending posts separately in Buffer. GitHub settings cannot cancel posts already accepted by Buffer.
+
+### Audience feedback
+
+With insights access the workflow weighs median saves plus shares per thousand accounts reached by topic across up to 24 recent items, age 1–30 days, reach at least 100, with at least three qualifying Reels per category. It sends only aggregate engagement signals and previous Brief hooks to the ranking model. No comments or direct messages are used. A lack of data is not evidence of low demand.
 
 For the first 30 days measure net follows, saves, shares and viewing time weekly. The follower goal is aspirational. Do not buy followers or automate engagement.
