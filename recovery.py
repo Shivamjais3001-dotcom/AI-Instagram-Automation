@@ -1,5 +1,6 @@
 """Publishing windows in IST and reviewed evergreen lessons."""
 import os
+from datetime import timedelta
 from lessons import LESSONS
 
 PRIMARY = {"37 3 * * *":"morning","37 8 * * *":"afternoon","37 14 * * *":"evening"}
@@ -19,11 +20,29 @@ def live_event():
     return event=="schedule" or (event=="workflow_dispatch" and os.getenv("PUBLISH_CURRENT")=="true")
 
 
+def rolling():
+    return os.getenv("GITHUB_EVENT_NAME")=="schedule" and os.getenv("ROLLING_QUEUE")=="yes"
+
+
+def candidates(now):
+    """Prioritize an open slot, then prepare the next 16 hours in IST."""
+    for offset in (0, 1):
+        day = now + timedelta(days=offset)
+        for hour, slot in zip((9, 14, 20), ("morning", "afternoon", "evening")):
+            due = day.replace(hour=hour, minute=7, second=0, microsecond=0)
+            if due > now + timedelta(hours=16):
+                return
+            if due <= now and (offset or window(now) != slot or
+                               window(now + timedelta(minutes=6)) != slot):
+                continue
+            yield slot, due
+
+
 def slot_for(now):
     if not live_event():
         return "preview"
     current=window(now)
-    if os.getenv("GITHUB_EVENT_NAME")=="schedule":
+    if os.getenv("GITHUB_EVENT_NAME")=="schedule" and not rolling():
         expected=(PRIMARY | BACKUP).get(os.getenv("CRON"))
         if current!=expected:
             return None

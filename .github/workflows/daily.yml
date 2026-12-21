@@ -1,12 +1,9 @@
 name: Daily faceless tech
 on:
   schedule:
-    - cron: '37 3 * * *'
-    - cron: '37 8 * * *'
-    - cron: '37 14 * * *'
-    - cron: '23 4 * * *'
-    - cron: '23 9 * * *'
-    - cron: '23 15 * * *'
+    # Each tick reconciles actual IST time, including delayed ticks.
+    - cron: '37 * * * *'
+    - cron: '23 4,9,15 * * *'
   workflow_dispatch:
     inputs:
       publish_current:
@@ -15,7 +12,7 @@ on:
         default: false
   push:
     branches: [main]
-    paths: ['.github/workflows/daily.yml', 'daily.py', 'news.py']
+    paths: ['.github/workflows/daily.yml', 'daily.py', 'news.py', 'buffer_reels.py', 'recovery.py', 'test_queue.py']
 permissions:
   contents: read
 concurrency:
@@ -24,11 +21,17 @@ concurrency:
 jobs:
   daily:
     if: github.ref == 'refs/heads/main' && vars.PAUSE_DAILY != 'yes'
+    # Serial passes let one late wake-up cover now and prepare the next slot.
+    strategy:
+      fail-fast: true
+      max-parallel: 1
+      matrix:
+        pass_number: ${{ fromJSON(github.event_name == 'schedule' && '[1,2]' || '[1]') }}
     runs-on: ubuntu-latest
     timeout-minutes: 55
     env:
       PUBLISH_CURRENT: ${{ inputs.publish_current }}
-      CRON: ${{ github.event.schedule }}
+      ROLLING_QUEUE: "yes"
       IG_HANDLE: ${{ vars.IG_HANDLE }}
     steps:
       - uses: actions/checkout@v6
@@ -64,7 +67,7 @@ jobs:
         continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
-          name: daily-news
+          name: daily-news-${{ matrix.pass_number }}
           path: out/daily/top3.json
           retention-days: 2
       - name: Check readiness
@@ -76,6 +79,7 @@ jobs:
           HAS_TOKEN: ${{ secrets.META_TOKEN != '' }}
           HAS_ID: ${{ secrets.IG_USER_ID != '' }}
         run: |
+          if [[ "$HAS_BUFFER" == true ]]; then echo "buffer=yes" >> "$GITHUB_OUTPUT"; fi
           if [[ ! -f out/daily/plan.json ]]; then exit 0; fi
           if [[ -n "$IG_HANDLE" && "$HAS_VOICE" == true && ( "$HAS_BUFFER" == true || ( "$HAS_TOKEN" == true && "$HAS_ID" == true ) ) ]]; then
             echo "ok=yes" >> "$GITHUB_OUTPUT"
@@ -107,13 +111,18 @@ jobs:
           print("Verified local Reel, seconds:",duration)
           PYTHON
       - name: Publish to the verified Instagram account
-        if: steps.ready.outputs.ok == 'yes' && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.publish_current)) && vars.AUTO_PUBLISH == 'yes'
+        if: vars.AUTO_PUBLISH == 'yes' && ((github.event_name == 'schedule' && (steps.ready.outputs.ok == 'yes' || steps.ready.outputs.buffer == 'yes')) || (github.event_name == 'workflow_dispatch' && inputs.publish_current && steps.ready.outputs.ok == 'yes'))
         env:
           BUFFER_API_KEY: ${{ secrets.BUFFER_API_KEY }}
           META_TOKEN: ${{ secrets.META_TOKEN }}
           IG_USER_ID: ${{ secrets.IG_USER_ID }}
           AUTO_PUBLISH: ${{ vars.AUTO_PUBLISH }}
-        run: python daily.py post
+        run: |
+          if [[ -f out/daily/plan.json ]]; then
+            python daily.py post
+          else
+            python daily.py receipts
+          fi
 
       - name: Flag failed delivery for GitHub Actions notifications
         if: failure()

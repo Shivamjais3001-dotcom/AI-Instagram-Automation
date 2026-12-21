@@ -170,28 +170,45 @@ Return {"supported":true} only when all checks pass. Otherwise return {"supporte
     return obj if check.get("supported") is True else None
 
 
+def next_open(media,now):
+    for slot,due in recovery.candidates(now):
+        if not already_done(media,due,slot):
+            return slot,due
+    return None
+
+
 def plan(slot):
     now=datetime.now(IST)
     OUT.mkdir(parents=True,exist_ok=True)
     (OUT/"plan.json").unlink(missing_ok=True)
-    if not slot:
+    advance = recovery.rolling() and bool(os.getenv("BUFFER_API_KEY"))
+    due = now
+    if not slot and not advance:
         print("Outside the assigned IST slot. No late catch-up.")
         return
     media, stats = [], {}
     if os.getenv("BUFFER_API_KEY") or all(os.getenv(k) for k in ("IG_USER_ID","IG_HANDLE","META_TOKEN")):
         _,media,count=account()
-        if already_done(media,now,slot):
+        if advance:
+            target=next_open(media,now)
+            if not target:
+                print("All slots covered in the next 16 hours.")
+                return
+            slot,due=target
+            print("Planning",slot,due.isoformat())
+        if already_done(media,due,slot):
             print("Slot already covered.")
             return
         stats=audience(media,now)
         print("Audience signal available" if stats else "Not enough measured Reels yet")
-    style=growth.choose(slot,media,now)
+    style=growth.choose(slot,media,due)
     if style["topic"]:
         stats["preferred_topic_if_equally_new_and_useful"]=next(k for k,v in TAGS.items() if v==style["topic"])
     picks=[]
     for attempt in range(2):
         try:
-            rows=collect()
+            cutoff=max(due,now+timedelta(minutes=20))-timedelta(hours=24)
+            rows=[row for row in collect() if datetime.fromisoformat(row["date"]) >= cutoff]
             print(len(rows),"recent stories from",len({r["source"] for r in rows}),"feeds")
             picks=shortlist(rows,media,stats)
             if picks:
@@ -211,7 +228,7 @@ def plan(slot):
     else:
         print("Verified news script prepared.")
     (OUT/"plan.json").write_text(json.dumps(dict(script=script,story=story,style=style,
-        slot=slot,day=now.date().isoformat()),ensure_ascii=False))
+        slot=slot,day=due.date().isoformat(),target=due.isoformat() if advance else None),ensure_ascii=False))
 
 
 def load_plan():
@@ -260,17 +277,38 @@ def finish(data, wavs):
     render(OUT/"voice.wav",OUT/"reel.mp4",cues,scenes,os.getenv("IG_HANDLE","Tech Brief"))
 
 
+def receipts():
+    """Read sent posts independently of whether a new render is needed."""
+    now=datetime.now(IST)
+    _,media,_=account()
+    for item in media:
+        if not item.get("sent") or not is_today(item,now):
+            continue
+        link=(item.get("external_link") or "").split("?")[0].split("#")[0]
+        tag=re.search(r"#Brief(Morning|Afternoon|Evening)\b",item.get("caption",""))
+        if tag and re.fullmatch(r"https://(?:www\.)?instagram\.com/(?:[\w.]+/)?(?:reel|p|reels)/[\w-]+/?",link):
+            print("Buffer confirmed Instagram delivery",link,tag.group(),item["timestamp"])
+
+
 def post():
     data=load_plan()
     now=datetime.now(IST)
-    if data["slot"]!=recovery.slot_for(now) or data["slot"] not in SLOTS.values():
+    due=now
+    advance=data.get("target") is not None
+    if advance:
+        if not recovery.rolling() or not os.getenv("BUFFER_API_KEY"):
+            raise RuntimeError("Advance scheduling disabled")
+        due=datetime.fromisoformat(data["target"]).astimezone(IST)
+        if (data["slot"],due) not in recovery.candidates(now):
+            raise RuntimeError("Target window closed")
+    elif data["slot"]!=recovery.slot_for(now) or data["slot"] not in SLOTS.values():
         raise RuntimeError("Publishing window closed")
     story=data["story"]
-    age=now-datetime.fromisoformat(story["date"])
-    if data["day"]!=str(now.date()) or not timedelta()<=age<=timedelta(hours=24):
+    age=max(due,now+timedelta(minutes=6))-datetime.fromisoformat(story["date"])
+    if data["day"]!=str(due.date()) or not timedelta()<=age<=timedelta(hours=24):
         raise ValueError("Expired news")
     uid,media,_=account()
-    if already_done(media,now,data["slot"]) or any(story["link"] in m.get("caption","") for m in media):
+    if already_done(media,due,data["slot"]) or any(story["link"] in m.get("caption","") for m in media):
         print("Duplicate skipped")
         return
     style=data["style"]
@@ -281,7 +319,7 @@ def post():
         caption=caption.replace("\n\nSource:", "\n\nAise practical tech updates Hindi mein chahiye? Follow karo.\n\nSource:")
     if os.getenv("BUFFER_API_KEY"):
         import buffer_reels
-        return buffer_reels.publish(uid,OUT/"reel.mp4",caption)
+        return buffer_reels.publish(uid,OUT/"reel.mp4",caption,target_time=due if advance else None)
     publish(uid,OUT/"reel.mp4",caption)
 
 
@@ -289,6 +327,8 @@ if __name__=="__main__":
     import sys
     if sys.argv[1]=="plan":
         plan(recovery.slot_for(datetime.now(IST)))
+    elif sys.argv[1]=="receipts":
+        receipts()
     elif sys.argv[1]=="post":
         if not recovery.live_event() or os.getenv("AUTO_PUBLISH")!="yes":
             raise RuntimeError("Publication disabled")

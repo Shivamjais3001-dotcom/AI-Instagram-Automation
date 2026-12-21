@@ -50,7 +50,7 @@ def account():
     org, channel = matches[0]
     post_query = ("{posts(first:50,input:{organizationId:" + json.dumps(org) +
                   ",filter:{channelIds:[" + json.dumps(channel) +
-                  "]}}){edges{node{id text status sentAt dueAt createdAt}}}}")
+                  "]}}){edges{node{id text status sentAt dueAt createdAt externalLink}}}}")
     try:
         measured = post_query.replace("createdAt", "createdAt metrics{type value}")
         posts = query(measured.replace("createdAt","createdAt assets{... on VideoAsset{video{durationMs}}}"))["posts"]
@@ -61,23 +61,31 @@ def account():
         except (RuntimeError, OSError):
             print("Metrics unavailable, using post history only.")
             posts = query(post_query)["posts"]
+    # Explicitly include upcoming posts even if a history page is full.
+    pending = {"edges":[]}
+    if live_event() or (os.getenv("ROLLING_QUEUE")=="yes" and os.getenv("GITHUB_EVENT_NAME")=="push" and os.getenv("BUFFER_API_KEY")):
+        pending = query(post_query.replace("filter:{channelIds:", "filter:{status:[scheduled] channelIds:"))["posts"]
+    by_id = {e["node"]["id"]:e for e in pending["edges"]}
+    by_id.update({e["node"]["id"]:e for e in posts["edges"]})
     print("Buffer Instagram channel verified.")
     media = []
-    for edge in posts["edges"]:
+    for edge in by_id.values():
         p = edge["node"]
         if p.get("status") in ("failed","draft"):
             continue
         if "#Brief" in (p["text"] or ""):
+            if p["status"]=="scheduled" and not p.get("dueAt"):
+                raise RuntimeError("Queued post missing due time")
             duration = next((a["video"]["durationMs"] for a in p.get("assets") or []
                              if a and a.get("video") and a["video"].get("durationMs")), None)
             if duration and duration > 1000:
                 duration /= 1000
-            media.append(dict(id=p["id"], sent=bool(p["sentAt"] and p["status"]=="sent"), duration=duration, caption=p["text"], media_product_type="REELS", metrics=p.get("metrics") or [],
+            media.append(dict(id=p["id"], external_link=p.get("externalLink"), sent=bool(p["sentAt"] and p["status"]=="sent"), duration=duration, caption=p["text"], media_product_type="REELS", metrics=p.get("metrics") or [],
                               timestamp=p["sentAt"] or p["dueAt"] or p["createdAt"]))
     return matches[0], media, None
 
 
-def publish(target, path, caption):
+def publish(target, path, caption, target_time=None):
     if os.getenv("AUTO_PUBLISH") != "yes" or not live_event():
         raise ValueError("Scheduled publication disabled")
     org, channel = target
@@ -93,7 +101,8 @@ def publish(target, path, caption):
     }, video)
     if asset.get("type") != "video" or asset.get("status") != "ready":
         raise RuntimeError("Video not ready")
-    due = datetime.now(timezone.utc) + timedelta(minutes=5)
+    earliest = datetime.now(timezone.utc) + timedelta(minutes=5)
+    due = max(earliest, target_time.astimezone(timezone.utc)) if target_time else earliest
     post = query('''mutation { createPost(input:{
         schedulingType:automatic mode:customScheduled
         metadata:{instagram:{type:reel shouldShareToFeed:true isAiGenerated:true}}
@@ -104,7 +113,26 @@ def publish(target, path, caption):
     if not post.get("post", {}).get("id"):
         raise RuntimeError("Buffer did not confirm scheduling")
     print("Buffer scheduled one Reel. Delivery is not yet confirmed.",flush=True)
+    if due > earliest + timedelta(seconds=15):
+        return verify_queue(post["post"]["id"], channel, due)
     verify_delivery(post["post"]["id"], channel)
+
+
+def verify_queue(post_id, channel, due):
+    for wait in (0, 5, 15):
+        if wait:
+            time.sleep(wait)
+        post=query("{post(input:{id:"+json.dumps(post_id)+"}){id channelId status dueAt}}")["post"]
+        if not post:
+            continue
+        if post["id"]!=post_id or post["channelId"]!=channel or post["status"]=="failed":
+            raise RuntimeError("Unexpected queued Reel or channel")
+        if post["status"]=="scheduled" and post.get("dueAt"):
+            stamp=datetime.fromisoformat(post["dueAt"].replace("Z","+00:00"))
+            if abs((stamp-due).total_seconds())<2:
+                print("Buffer queue verified for", stamp.isoformat(), "Delivery pending.")
+                return
+    raise RuntimeError("Queue unverified. Inspect Buffer before retrying.")
 
 
 def verify_delivery(post_id, channel):
