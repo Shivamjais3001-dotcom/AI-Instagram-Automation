@@ -6,6 +6,10 @@ on:
     - cron: '23 4,9,15 * * *'
   workflow_dispatch:
     inputs:
+      fill_queue:
+        description: Fill up to two open Buffer slots in the next 16 hours (live)
+        type: boolean
+        default: false
       publish_current:
         description: Publish one Reel in the current IST slot if empty
         type: boolean
@@ -26,10 +30,11 @@ jobs:
       fail-fast: true
       max-parallel: 1
       matrix:
-        pass_number: ${{ fromJSON(github.event_name == 'schedule' && '[1,2]' || '[1]') }}
+        pass_number: ${{ fromJSON((github.event_name == 'schedule' || inputs.fill_queue) && '[1,2]' || '[1]') }}
     runs-on: ubuntu-latest
     timeout-minutes: 55
     env:
+      FILL_QUEUE: ${{ inputs.fill_queue }}
       PUBLISH_CURRENT: ${{ inputs.publish_current }}
       ROLLING_QUEUE: "yes"
       IG_HANDLE: ${{ vars.IG_HANDLE }}
@@ -80,6 +85,7 @@ jobs:
           HAS_ID: ${{ secrets.IG_USER_ID != '' }}
         run: |
           if [[ "$HAS_BUFFER" == true ]]; then echo "buffer=yes" >> "$GITHUB_OUTPUT"; fi
+          if [[ "$FILL_QUEUE" == true && "$HAS_BUFFER" != true ]]; then exit 1; fi
           if [[ ! -f out/daily/plan.json ]]; then exit 0; fi
           if [[ -n "$IG_HANDLE" && "$HAS_VOICE" == true && ( "$HAS_BUFFER" == true || ( "$HAS_TOKEN" == true && "$HAS_ID" == true ) ) ]]; then
             echo "ok=yes" >> "$GITHUB_OUTPUT"
@@ -111,7 +117,7 @@ jobs:
           print("Verified local Reel, seconds:",duration)
           PYTHON
       - name: Publish to the verified Instagram account
-        if: vars.AUTO_PUBLISH == 'yes' && ((github.event_name == 'schedule' && (steps.ready.outputs.ok == 'yes' || steps.ready.outputs.buffer == 'yes')) || (github.event_name == 'workflow_dispatch' && inputs.publish_current && steps.ready.outputs.ok == 'yes'))
+        if: vars.AUTO_PUBLISH == 'yes' && ((github.event_name == 'schedule' && (steps.ready.outputs.ok == 'yes' || steps.ready.outputs.buffer == 'yes')) || (github.event_name == 'workflow_dispatch' && (inputs.publish_current || inputs.fill_queue) && steps.ready.outputs.ok == 'yes'))
         env:
           BUFFER_API_KEY: ${{ secrets.BUFFER_API_KEY }}
           META_TOKEN: ${{ secrets.META_TOKEN }}

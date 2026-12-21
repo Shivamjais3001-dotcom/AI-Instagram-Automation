@@ -17,11 +17,13 @@ def window(now):
 
 def live_event():
     event=os.getenv("GITHUB_EVENT_NAME")
-    return event=="schedule" or (event=="workflow_dispatch" and os.getenv("PUBLISH_CURRENT")=="true")
+    return event=="schedule" or (event=="workflow_dispatch" and (os.getenv("PUBLISH_CURRENT")=="true" or os.getenv("FILL_QUEUE")=="true"))
 
 
 def rolling():
-    return os.getenv("GITHUB_EVENT_NAME")=="schedule" and os.getenv("ROLLING_QUEUE")=="yes"
+    event=os.getenv("GITHUB_EVENT_NAME")
+    return os.getenv("ROLLING_QUEUE")=="yes" and (
+        event=="schedule" or (event=="workflow_dispatch" and os.getenv("FILL_QUEUE")=="true"))
 
 
 def candidates(now):

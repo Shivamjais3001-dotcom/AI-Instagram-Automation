@@ -93,3 +93,17 @@ class QueueTests(TestCase):
             dict(first,timestamp=at(9,7,20).isoformat()),dict(first,external_link="https://example.org")],None)
         daily.receipts()
         log.assert_called_once_with("Buffer confirmed Instagram delivery",first["external_link"],"#BriefAfternoon",first["timestamp"])
+
+    @patch.dict(os.environ,GITHUB_EVENT_NAME="workflow_dispatch",PUBLISH_CURRENT="false",FILL_QUEUE="false")
+    def test_fill_requires_explicit_input(self):
+        self.assertFalse(recovery.live_event())
+        self.assertFalse(recovery.rolling())
+        with patch.dict(os.environ,FILL_QUEUE="true"):
+            self.assertTrue(recovery.live_event())
+            self.assertTrue(recovery.rolling())
+            with patch.dict(os.environ,GITHUB_EVENT_NAME="push"):
+                self.assertFalse(recovery.live_event())
+                self.assertFalse(recovery.rolling())
+        with patch.dict(os.environ,PUBLISH_CURRENT="true"):
+            self.assertTrue(recovery.live_event())
+            self.assertFalse(recovery.rolling())
