@@ -6,6 +6,7 @@ import re
 import time
 from datetime import datetime, timedelta, timezone
 from main import call
+from recovery import live_event
 
 
 def auth():
@@ -13,8 +14,17 @@ def auth():
 
 
 def query(body):
-    response = call("https://api.buffer.com", {**auth(), "Content-Type": "application/json"},
-                    json.dumps({"query": body}).encode())
+    # Retry reads only. A lost createPost response could already have queued the Reel.
+    for delay in (0, 5, 20):
+        if delay:
+            time.sleep(delay)
+        try:
+            response = call("https://api.buffer.com", {**auth(), "Content-Type": "application/json"},
+                            json.dumps({"query": body}).encode())
+            break
+        except OSError as exc:
+            if body.lstrip().startswith("mutation") or delay==20 or getattr(exc,"code",500) < 500:
+                raise
     if response.get("errors") or not response.get("data"):
         raise RuntimeError("Buffer query failed. Check permissions and schema.")
     return response["data"]
@@ -55,6 +65,8 @@ def account():
     media = []
     for edge in posts["edges"]:
         p = edge["node"]
+        if p.get("status") in ("failed","draft"):
+            continue
         if "#Brief" in (p["text"] or ""):
             duration = next((a["video"]["durationMs"] for a in p.get("assets") or []
                              if a and a.get("video") and a["video"].get("durationMs")), None)
@@ -66,7 +78,7 @@ def account():
 
 
 def publish(target, path, caption):
-    if os.getenv("AUTO_PUBLISH") != "yes" or os.getenv("GITHUB_EVENT_NAME") != "schedule":
+    if os.getenv("AUTO_PUBLISH") != "yes" or not live_event():
         raise ValueError("Scheduled publication disabled")
     org, channel = target
     if not 0 < path.stat().st_size <= 100_000_000 or path.name != "reel.mp4":
@@ -84,14 +96,14 @@ def publish(target, path, caption):
     due = datetime.now(timezone.utc) + timedelta(minutes=5)
     post = query('''mutation { createPost(input:{
         schedulingType:automatic mode:customScheduled
-        metadata:{instagram:{type:reel shouldShareToFeed:true}}
+        metadata:{instagram:{type:reel shouldShareToFeed:true isAiGenerated:true}}
         channelId:%s text:%s dueAt:%s assets:[{video:{id:%s}}]
     }) { ... on PostActionSuccess {post{id}} ... on MutationError {message} } }''' %
         tuple(json.dumps(v) for v in (channel, caption, due.strftime("%Y-%m-%dT%H:%M:%S.000Z"),
                                       asset["id"])))["createPost"]
     if not post.get("post", {}).get("id"):
         raise RuntimeError("Buffer did not confirm scheduling")
-    print("Buffer scheduled one Reel. Delivery is not yet confirmed.")
+    print("Buffer scheduled one Reel. Delivery is not yet confirmed.",flush=True)
     verify_delivery(post["post"]["id"], channel)
 
 

@@ -4,7 +4,15 @@ on:
     - cron: '37 3 * * *'
     - cron: '37 8 * * *'
     - cron: '37 14 * * *'
+    - cron: '23 4 * * *'
+    - cron: '23 9 * * *'
+    - cron: '23 15 * * *'
   workflow_dispatch:
+    inputs:
+      publish_current:
+        description: Publish one Reel in the current IST slot if empty
+        type: boolean
+        default: false
   push:
     branches: [main]
     paths: ['.github/workflows/daily.yml', 'daily.py', 'news.py']
@@ -19,6 +27,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 55
     env:
+      PUBLISH_CURRENT: ${{ inputs.publish_current }}
       CRON: ${{ github.event.schedule }}
       IG_HANDLE: ${{ vars.IG_HANDLE }}
     steps:
@@ -29,6 +38,9 @@ jobs:
         with:
           python-version: '3.11'
       - run: python -m pip install -r requirements.txt
+      - name: Validate automation on changes
+        if: github.event_name == 'push'
+        run: python -m unittest
       - name: Load latest format choices
         uses: actions/cache/restore@v4
         continue-on-error: true
@@ -43,8 +55,10 @@ jobs:
           BUFFER_API_KEY: ${{ secrets.BUFFER_API_KEY }}
           META_TOKEN: ${{ secrets.META_TOKEN }}
           IG_USER_ID: ${{ secrets.IG_USER_ID }}
-        run: python daily.py plan
+        run: python -u daily.py plan
       - name: Save public source list only
+        if: hashFiles('out/daily/top3.json') != ''
+        continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
           name: daily-news
@@ -59,10 +73,12 @@ jobs:
           HAS_TOKEN: ${{ secrets.META_TOKEN != '' }}
           HAS_ID: ${{ secrets.IG_USER_ID != '' }}
         run: |
-          if [[ -f out/daily/plan.json && -n "$IG_HANDLE" && "$HAS_VOICE" == true && ( "$HAS_BUFFER" == true || ( "$HAS_TOKEN" == true && "$HAS_ID" == true ) ) ]]; then
+          if [[ ! -f out/daily/plan.json ]]; then exit 0; fi
+          if [[ -n "$IG_HANDLE" && "$HAS_VOICE" == true && ( "$HAS_BUFFER" == true || ( "$HAS_TOKEN" == true && "$HAS_ID" == true ) ) ]]; then
             echo "ok=yes" >> "$GITHUB_OUTPUT"
           else
-            echo "No eligible script or incomplete configuration. No post."
+            echo "::error::Missing publishing configuration"
+            exit 1
           fi
       - name: Install CPU narration dependencies
         if: steps.ready.outputs.ok == 'yes'
@@ -88,10 +104,16 @@ jobs:
           print("Verified local Reel, seconds:",duration)
           PYTHON
       - name: Publish to the verified Instagram account
-        if: steps.ready.outputs.ok == 'yes' && github.event_name == 'schedule' && vars.AUTO_PUBLISH == 'yes'
+        if: steps.ready.outputs.ok == 'yes' && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.publish_current)) && vars.AUTO_PUBLISH == 'yes'
         env:
           BUFFER_API_KEY: ${{ secrets.BUFFER_API_KEY }}
           META_TOKEN: ${{ secrets.META_TOKEN }}
           IG_USER_ID: ${{ secrets.IG_USER_ID }}
           AUTO_PUBLISH: ${{ vars.AUTO_PUBLISH }}
         run: python daily.py post
+
+      - name: Flag failed delivery for GitHub Actions notifications
+        if: failure()
+        run: |
+          echo '::error::Reel job failed. Inspect Buffer Sent and Queue before retrying.'
+          echo 'Reel job failed. Check the failed step and Buffer delivery before retrying.' >> "$GITHUB_STEP_SUMMARY"

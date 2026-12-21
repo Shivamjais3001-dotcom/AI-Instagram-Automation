@@ -1,0 +1,61 @@
+"""Publishing windows in IST and reviewed evergreen lessons."""
+import os
+from lessons import LESSONS
+
+PRIMARY = {"37 3 * * *":"morning","37 8 * * *":"afternoon","37 14 * * *":"evening"}
+BACKUP = {"23 4 * * *":"morning","23 9 * * *":"afternoon","23 15 * * *":"evening"}
+
+
+def window(now):
+    minute=60*now.hour+now.minute
+    for start,stop,name in [(547,825,"morning"),(847,1185,"afternoon"),(1207,1410,"evening")]:
+        if start <= minute < stop:
+            return name
+    return None
+
+
+def live_event():
+    event=os.getenv("GITHUB_EVENT_NAME")
+    return event=="schedule" or (event=="workflow_dispatch" and os.getenv("PUBLISH_CURRENT")=="true")
+
+
+def slot_for(now):
+    if not live_event():
+        return "preview"
+    current=window(now)
+    if os.getenv("GITHUB_EVENT_NAME")=="schedule":
+        expected=(PRIMARY | BACKUP).get(os.getenv("CRON"))
+        if current!=expected:
+            return None
+    return current
+
+
+VOICE = [
+    ["दो सौ पेज की कॉलेज हैंडबुक से एक डेडलाइन ढूंढनी है? ए आई से सिर्फ तारीख मत पूछो।",
+     "सोचो तुमने पूछा, प्रोजेक्ट कब जमा करना है? रैग में सिस्टम पहले डॉक्यूमेंट के काम के हिस्से ढूंढता है।",
+     "फिर वो टेक्स्ट मॉडल को मिलता है। मान लो पेज बारह पर लिखा है, फाइनल रिपोर्ट पंद्रह मार्च तक जमा करो।",
+     "अब प्रॉम्प्ट में लिखो, तारीख के साथ सही लाइन और पेज नंबर दिखाओ। असली पेज खोलकर मिलाओ। गलत हिस्सा मिल सकता है।"],
+    ["बिल की फोटो से खर्चों की शीट बना रहे हो? एक छोटी सी गलती तुम्हारा पूरा टोटल बदल सकती है।",
+     "ओ सी आर फोटो में लिखे अक्षरों और नंबरों को टेक्स्ट में बदलता है। लेकिन सही अमाउंट चुनना अलग काम है।",
+     "मान लो बिल पर सबटोटल पाँच सौ, डिस्काउंट पचास और फाइनल टोटल चार सौ पचास है। तुम्हें कौन सी वैल्यू चाहिए?",
+     "प्रॉम्प्ट में बोलो, सिर्फ फाइनल पेएबल अमाउंट और उसका लेबल निकालो। नंबर साफ नहीं है तो खाली छोड़ो। फिर बिल से मिलाओ।"],
+    ["तुमने लिखा दौड़ने के जूते। रिजल्ट में रनिंग शूज आ गए। एक भी शब्द सेम नहीं था। फिर कैसे?",
+     "एक तरीका है मल्टीलिंगुअल एम्बेडिंग्स। ये मॉडल तुम्हारे सवाल और प्रोडक्ट के डिस्क्रिप्शन को नंबरों की लिस्ट में बदलता है।",
+     "मिलते जुलते मतलब वाली लिस्ट का सिमिलैरिटी स्कोर ज्यादा हो सकता है। इसलिए रनिंग शूज फॉर्मल शूज से पहले दिख सकते हैं।",
+     "लेकिन मतलब से तुम्हारा साइज कन्फर्म नहीं होता। सर्च में अपना यूज केस लिखो। साइज और बजट के लिए फिल्टर लगाओ।"],
+    ["तुम्हारे मशीन लर्निंग प्रोजेक्ट का टेस्ट स्कोर बहुत अच्छा है? एक बार अपने कोड का ऑर्डर चेक करो।",
+     "मान लो तुमने पूरे डेटा सेट का औसत निकाला और उससे खाली वैल्यू भर दी। फिर ट्रेन और टेस्ट स्प्लिट किया।",
+     "अब टेस्ट डेटा का असर ट्रेनिंग में आ गया। इसे डेटा लीकेज कहते हैं। स्कोर असली परफॉर्मेंस से बेहतर दिख सकता है।",
+     "सही ऑर्डर याद रखो। पहले स्प्लिट करो। इम्प्यूटर को सिर्फ ट्रेनिंग डेटा पर फिट करो। फिर उसी से टेस्ट डेटा ट्रांसफॉर्म करो।"]
+]
+
+
+def lesson(media,now):
+    for item,voice in zip(LESSONS,VOICE):
+        if any(item["url"] in m.get("caption","") for m in media):
+            continue
+        story=dict(title=item["title"],source=item["source"],link=item["url"],
+                   date=now.isoformat(),topic="AI",educational=True)
+        script=dict(lines=item["script"],voice=voice,headings=[p[1] for p in item["panels"]])
+        return story,script
+    raise RuntimeError("All reviewed explainers already used. No duplicate submitted.")

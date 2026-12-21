@@ -11,11 +11,35 @@ import wave
 from main import generate, graph, publish
 from news import collect
 import growth
+import recovery
+import time
 
 OUT = Path("out/daily")
 IST = timezone(timedelta(hours=5, minutes=30))
 TAGS = {"AI": "#AIBrief", "Tools": "#ToolBrief", "Tech": "#TechBrief"}
-SLOTS = {"37 3 * * *": "morning", "37 8 * * *": "afternoon", "37 14 * * *": "evening"}
+SLOTS = recovery.PRIMARY
+
+
+def prepare_story(picks,style,media,now):
+    for attempt in range(2):
+        for story in picks:
+            try:
+                candidate=dict(story, retry=attempt)
+                script=outline(candidate,style)
+            except (ValueError,KeyError,IndexError,TypeError,AttributeError):
+                script=None
+            except OSError as exc:
+                print("Script service unavailable",getattr(exc,"code","network"))
+                if getattr(exc,"code",None) in (401,403,429):
+                    return recovery.lesson(media,now)
+                time.sleep(3)
+                continue
+            if script:
+                return story,script
+        if not picks:
+            break
+        print("No verified script on attempt",attempt+1)
+    return recovery.lesson(media,now)
 
 
 def ask(instruction, data):
@@ -112,7 +136,8 @@ Zero based index into stories. Topic must be AI, Tools or Tech. Fewer picks OK."
 def outline(story, style=None):
     data = {k:story[k] for k in ("title","summary","source","date")}
     hook = "a concrete viewer question" if not style or style["hook"]==growth.HOOKS[0] else "a short factual outcome first, no opening question"
-    obj=ask("Start the first line and heading with "+hook+". Make the first 6 words specific. "+"""Use only the source facts. Skip if insufficient for an educational Reel.
+    revision="Try a simpler angle with four short headings and everyday words. Keep every factual check. " if story.get("retry") else ""
+    obj=ask(revision+"Start the first line and heading with "+hook+". Make the first 6 words specific. "+"""Use only the source facts. Skip if insufficient for an educational Reel.
 Return {} or JSON {"lines":["...","...","...","..."],"voice":["...","...","...","..."],
 "headings":["...","...","...","..."]}. Four beats: opening hook, sourced change,
 one clearly hypothetical example, actionable check or limitation. Use conversational
@@ -147,6 +172,11 @@ Return {"supported":true} only when all checks pass. Otherwise return {"supporte
 
 def plan(slot):
     now=datetime.now(IST)
+    OUT.mkdir(parents=True,exist_ok=True)
+    (OUT/"plan.json").unlink(missing_ok=True)
+    if not slot:
+        print("Outside the assigned IST slot. No late catch-up.")
+        return
     media, stats = [], {}
     if os.getenv("BUFFER_API_KEY") or all(os.getenv(k) for k in ("IG_USER_ID","IG_HANDLE","META_TOKEN")):
         _,media,count=account()
@@ -158,31 +188,30 @@ def plan(slot):
     style=growth.choose(slot,media,now)
     if style["topic"]:
         stats["preferred_topic_if_equally_new_and_useful"]=next(k for k,v in TAGS.items() if v==style["topic"])
-    rows=collect()
-    print(len(rows),"recent stories from",len({r["source"] for r in rows}),"feeds")
-    picks=shortlist(rows,media,stats)
-    OUT.mkdir(parents=True,exist_ok=True)
-    (OUT/"plan.json").unlink(missing_ok=True)
+    picks=[]
+    for attempt in range(2):
+        try:
+            rows=collect()
+            print(len(rows),"recent stories from",len({r["source"] for r in rows}),"feeds")
+            picks=shortlist(rows,media,stats)
+            if picks:
+                break
+        except (OSError,ValueError,KeyError,IndexError,RuntimeError,TypeError,AttributeError) as exc:
+            print("News planning unavailable",type(exc).__name__,getattr(exc,"code",""))
+            if getattr(exc,"code",None) in (401,403,429):
+                break
+        if not attempt:
+            time.sleep(5)
     (OUT/"top3.json").write_text(json.dumps([{k:s[k] for k in ("title","link","source","date","topic","reason")} for s in picks],indent=2,ensure_ascii=False))
     print(len(picks),"distinct candidates")
-    for story in picks:
-        script=outline(story,style)
-        if script:
-            (OUT/"plan.json").write_text(json.dumps(dict(script=script, story=story, style=style,
-                slot=slot, day=now.date().isoformat()),ensure_ascii=False))
-            print("Script prepared.")
-            return
-    if slot=="preview" and os.getenv("GITHUB_EVENT_NAME") in ("push","workflow_dispatch"):
-        from lessons import LESSONS
-        print("No supported news script. Testing render only with the offline PDF example.")
-        script=dict(lines=LESSONS[0]["script"],headings=["200 pages","Relevant section","Deadline example","Verify the source"],voice=[
-            "दो सौ पेज की कॉलेज हैंडबुक से एक डेडलाइन ढूंढनी है? ए आई से सिर्फ तारीख मत पूछो।",
-            "सोचो तुमने पूछा, प्रोजेक्ट कब जमा करना है? रैग में सिस्टम पहले डॉक्यूमेंट के काम के हिस्से ढूंढता है।",
-            "फिर वो टेक्स्ट मॉडल को मिलता है। मान लो पेज बारह पर लिखा है, फाइनल रिपोर्ट पंद्रह मार्च तक जमा करो।",
-            "अब प्रॉम्प्ट में लिखो, तारीख के साथ सही लाइन और पेज नंबर दिखाओ। असली पेज खोलकर मिलाओ। गलत हिस्सा मिल सकता है।"])
-        (OUT/"plan.json").write_text(json.dumps(dict(script=script,slot="preview")))
+    story,script=prepare_story(picks,style,media,now)
+    if story.get("educational"):
+        style["hook"]=growth.HOOKS[0]
+        print("Reviewed educational explainer selected:",story["title"])
     else:
-        print("No supported script. Skipping.")
+        print("Verified news script prepared.")
+    (OUT/"plan.json").write_text(json.dumps(dict(script=script,story=story,style=style,
+        slot=slot,day=now.date().isoformat()),ensure_ascii=False))
 
 
 def load_plan():
@@ -234,6 +263,8 @@ def finish(data, wavs):
 def post():
     data=load_plan()
     now=datetime.now(IST)
+    if data["slot"]!=recovery.slot_for(now) or data["slot"] not in SLOTS.values():
+        raise RuntimeError("Publishing window closed")
     story=data["story"]
     age=now-datetime.fromisoformat(story["date"])
     if data["day"]!=str(now.date()) or not timedelta()<=age<=timedelta(hours=24):
@@ -244,6 +275,8 @@ def post():
         return
     style=data["style"]
     caption="\n\n".join(data["script"]["lines"])+f'\n\nSource: {story["source"]} {story["link"]}\nAI-generated voice and graphics | {TAGS[story["topic"]]} #Brief{data["slot"].title()} #TechIndia {style["hook"]} {style["cut"]}'
+    if story.get("educational"):
+        caption="AI Explainer | "+caption
     if style.get("invite"):
         caption=caption.replace("\n\nSource:", "\n\nAise practical tech updates Hindi mein chahiye? Follow karo.\n\nSource:")
     if os.getenv("BUFFER_API_KEY"):
@@ -255,8 +288,8 @@ def post():
 if __name__=="__main__":
     import sys
     if sys.argv[1]=="plan":
-        plan(SLOTS.get(os.getenv("CRON"),"preview"))
-    elif sys.argv[1]=="post" and os.getenv("CRON") in SLOTS and os.getenv("AUTO_PUBLISH")=="yes":
-        if load_plan()["slot"]!=SLOTS[os.environ["CRON"]]:
-            raise ValueError("Slot mismatch")
+        plan(recovery.slot_for(datetime.now(IST)))
+    elif sys.argv[1]=="post":
+        if not recovery.live_event() or os.getenv("AUTO_PUBLISH")!="yes":
+            raise RuntimeError("Publication disabled")
         post()
