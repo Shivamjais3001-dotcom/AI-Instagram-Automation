@@ -11,7 +11,7 @@ FILE = Path("out/strategy.json")
 HOOKS = ("#TechSawaal", "#TechUpdate")
 CUTS = ("#QuickCuts", "#TechExplained")
 TOPICS = ("#AIBrief", "#ToolBrief", "#TechBrief")
-SLOTS = ("morning", "afternoon", "evening")
+SLOTS = ("morning", "noon", "afternoon", "dusk", "evening")
 
 
 def measurements(post):
@@ -188,7 +188,7 @@ def choose(slot, media, now, measured_at=None):
         result[key]=result.get(key) or report[key]
     print("Available mature metrics:", ",".join(report["signals"]) or "waiting")
     print("Editing experiment:", report["state"])
-    i = now.date().toordinal()*3 + (SLOTS.index(slot) if slot in SLOTS else 0)
+    i = now.date().toordinal()*len(SLOTS) + (SLOTS.index(slot) if slot in SLOTS else 0)
     def variant(key, options, cycle):
         best = result.get(key)
         if best not in options:

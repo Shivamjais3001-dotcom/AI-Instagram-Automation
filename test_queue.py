@@ -19,10 +19,10 @@ def reel(slot,due,sent=False):
 @patch.dict(os.environ,GITHUB_EVENT_NAME="schedule",ROLLING_QUEUE="yes",BUFFER_API_KEY="test")
 class QueueTests(TestCase):
     def test_seven_hour_delay(self):
-        now=at(16,40)
+        now=at(16,30)
         self.assertEqual(daily.next_open([],now),("afternoon",at(14,7)))
         self.assertEqual(daily.next_open([reel("afternoon",at(14,27),True)],now),
-                         ("evening",at(20,7)))
+                         ("dusk",at(17,7)))
 
     def test_evening_to_next_day(self):
         now=at(21)
@@ -30,7 +30,8 @@ class QueueTests(TestCase):
         rows=[reel("evening",at(21,15))]
         self.assertEqual(daily.next_open(rows,now),("morning",at(9,7,22)))
         rows.append(reel("morning",at(9,7,22)))
-        self.assertIsNone(daily.next_open(rows,now))
+        self.assertEqual(daily.next_open(rows,now),("noon",at(11,7,22)))
+        rows.append(reel("noon",at(11,7,22)))
         self.assertEqual(daily.next_open(rows,at(0,30,22)),("afternoon",at(14,7,22)))
 
     def test_no_late_morning_or_night_post(self):
@@ -71,13 +72,14 @@ class QueueTests(TestCase):
         clock.now.return_value=now
         due=at(9,7,22)
         plan.return_value=dict(slot="morning",target=due.isoformat(),day="2026-12-22",
-            story=dict(date=now.isoformat(),link="x",topic="AI",source="test"),
+            story=dict(date=now.isoformat(),link="x",credit="test",topic="AI",source="test"),
             style=dict(hook="hook",cut="cut"),script=dict(lines=["hello"]))
         account.return_value=(("o","c"),[reel("morning",due)],None)
         daily.post()
         publish.assert_not_called()
         account.return_value=(("o","c"),[],None)
-        daily.post()
+        with patch("licensed.verify"):
+            daily.post()
         self.assertEqual(publish.call_args.kwargs["target_time"],due)
         plan.return_value["story"]["date"]=(now-timedelta(hours=14)).isoformat()
         with self.assertRaises(ValueError):

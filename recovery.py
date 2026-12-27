@@ -3,13 +3,14 @@ import os
 from datetime import timedelta
 from lessons import LESSONS
 
-PRIMARY = {"37 3 * * *":"morning","37 8 * * *":"afternoon","37 14 * * *":"evening"}
-BACKUP = {"23 4 * * *":"morning","23 9 * * *":"afternoon","23 15 * * *":"evening"}
+HOURS = {9:"morning", 11:"noon", 14:"afternoon", 17:"dusk", 20:"evening"}
+PRIMARY = {"37 5 * * *":"noon","37 11 * * *":"dusk","37 3 * * *":"morning","37 8 * * *":"afternoon","37 14 * * *":"evening"}
+BACKUP = {"23 6 * * *":"noon","23 12 * * *":"dusk","23 4 * * *":"morning","23 9 * * *":"afternoon","23 15 * * *":"evening"}
 
 
 def window(now):
     minute=60*now.hour+now.minute
-    for start,stop,name in [(547,825,"morning"),(847,1185,"afternoon"),(1207,1410,"evening")]:
+    for start,stop,name in [(547,645,"morning"),(667,825,"noon"),(847,1005,"afternoon"),(1027,1185,"dusk"),(1207,1410,"evening")]:
         if start <= minute < stop:
             return name
     return None
@@ -30,7 +31,7 @@ def candidates(now):
     """Prioritize an open slot, then prepare the next 16 hours in IST."""
     for offset in (0, 1):
         day = now + timedelta(days=offset)
-        for hour, slot in zip((9, 14, 20), ("morning", "afternoon", "evening")):
+        for hour, slot in HOURS.items():
             due = day.replace(hour=hour, minute=7, second=0, microsecond=0)
             if due > now + timedelta(hours=16):
                 return

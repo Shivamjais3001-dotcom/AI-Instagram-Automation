@@ -111,7 +111,7 @@ def is_today(m,now):
 def already_done(media,now,slot):
     today=[m.get("caption","") for m in media if is_today(m,now) and
            m.get("media_product_type")=="REELS"]
-    return len(today)>=3 or any("#Brief"+slot.title() in s for s in today)
+    return len(today)>=len(recovery.HOURS) or any("#Brief"+slot.title() in s for s in today)
 
 
 def shortlist(rows, media, stats):
@@ -222,34 +222,12 @@ def plan(slot):
         stats["editorial_test"]="Prefer a new practical problem with a visible before and after."
     elif style["state"]=="conversion":
         stats["editorial_test"]="Prefer repeatable tips viewers can save and use again."
-    if style["topic"]:
-        stats["preferred_topic_if_equally_new_and_useful"]=next(k for k,v in TAGS.items() if v==style["topic"])
-    picks=[]
-    for attempt in range(2):
-        try:
-            cutoff=max(due,now+timedelta(minutes=20))-timedelta(hours=24)
-            rows=[row for row in collect() if datetime.fromisoformat(row["date"]) >= cutoff]
-            print(len(rows),"recent stories from",len({r["source"] for r in rows}),"feeds")
-            picks=shortlist(rows,media,stats)
-            if picks:
-                break
-        except (OSError,ValueError,KeyError,IndexError,RuntimeError,TypeError,AttributeError) as exc:
-            print("News planning unavailable",type(exc).__name__,getattr(exc,"code",""))
-            if getattr(exc,"code",None) in (401,403,429):
-                break
-        if not attempt:
-            time.sleep(5)
-    (OUT/"top3.json").write_text(json.dumps([{k:s[k] for k in ("title","link","source","date","topic","reason")} for s in picks],indent=2,ensure_ascii=False))
-    print(len(picks),"distinct candidates")
-    story,script=prepare_story(picks,style,media,now)
-    if story.get("educational"):
-        style["hook"]=growth.HOOKS[0]
-        print("Reviewed educational explainer selected:",story["title"])
-    else:
-        print("Verified news script prepared.")
-    edit=direction.direct(story,script,due.date(),slot,style["cut"]==growth.CUTS[0],online=True)
-    growth.apply_edit(style,edit)
-    print("Selected edit:",edit["pace"],edit["framing"],edit["transition"])
+    import licensed
+    result=licensed.select(media,now,due,style,OUT)
+    if not result:
+        return
+    story,script=result
+    edit={"pace":"snappy" if style["cut"]==growth.CUTS[0] else "steady"}
     (OUT/"plan.json").write_text(json.dumps(dict(script=script,story=story,style=style,edit=edit,
         slot=slot,day=due.date().isoformat(),target=due.isoformat() if advance else None),ensure_ascii=False))
 
@@ -266,7 +244,6 @@ def narration_tempo(seconds):
 
 
 def finish(data, wavs):
-    from graphics import render
     from motion import split
     script=data["script"]
     edit=data["edit"]
@@ -295,7 +272,8 @@ def finish(data, wavs):
     subprocess.run(["ffmpeg","-loglevel","error","-y","-i",str(OUT/"combined.wav"),"-af",
                     f"atempo={tempo:.6f},highpass=f=75,acompressor=threshold=0.14:ratio=2:attack=12:release=160,loudnorm=I=-16:TP=-1.8:LRA=5",
                     "-ar","48000","-ac","1",str(OUT/"voice.wav")],check=True)
-    render(OUT/"voice.wav",OUT/"reel.mp4",cues,scenes,os.getenv("IG_HANDLE","Tech Brief"),edit)
+    import licensed
+    licensed.render(OUT,data,cues,scenes)
 
 
 def receipts():
@@ -306,7 +284,7 @@ def receipts():
         if not item.get("sent") or not is_today(item,now):
             continue
         link=(item.get("external_link") or "").split("?")[0].split("#")[0]
-        tag=re.search(r"#Brief(Morning|Afternoon|Evening)\b",item.get("caption",""))
+        tag=re.search(r"#Brief(Morning|Noon|Afternoon|Dusk|Evening)\b",item.get("caption",""))
         if tag and re.fullmatch(r"https://(?:www\.)?instagram\.com/(?:[\w.]+/)?(?:reel|p|reels)/[\w-]+/?",link):
             print("Buffer confirmed Instagram delivery",link,tag.group(),item["timestamp"])
 
@@ -334,10 +312,14 @@ def post():
         return
     style=data["style"]
     caption="\n\n".join(data["script"]["lines"])+f'\n\nSource: {story["source"]} {story["link"]}\n{TAGS[story["topic"]]} #Brief{data["slot"].title()} #TechIndia {style["hook"]} {style["cut"]}'
-    if story.get("educational"):
-        caption="AI Explainer | "+caption
+    import licensed
+    licensed.verify(data,OUT)
+    caption += "\n" + story["credit"]
+    if len(caption)>2200:
+        raise ValueError("Attribution would be truncated")
     if style.get("invite"):
         caption=caption.replace("\n\nSource:", "\n\nAise practical tech updates Hindi mein chahiye? Follow karo.\n\nSource:")
+    if len(caption)>2200: raise ValueError("Caption too long")
     if os.getenv("BUFFER_API_KEY"):
         import buffer_reels
         return buffer_reels.publish(uid,OUT/"reel.mp4",caption,target_time=due if advance else None)

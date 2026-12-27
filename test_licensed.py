@@ -1,0 +1,52 @@
+import unittest
+from unittest.mock import patch
+from datetime import datetime,timedelta
+from tempfile import TemporaryDirectory
+from pathlib import Path
+import daily, licensed as l, recovery
+
+
+class LicensedTests(unittest.TestCase):
+    now=datetime(2026,12,27,9,7,tzinfo=daily.IST)
+
+    def test_slots(self):
+        self.assertEqual([t.hour for _,t in recovery.candidates(self.now)],[9,11,14,17,20])
+        for h,name in recovery.HOURS.items():
+            self.assertEqual(recovery.window(self.now.replace(hour=h)),name)
+
+    @patch.dict("os.environ",YOUTUBE_API_KEY="")
+    def test_no_original_fallback(self):
+        with TemporaryDirectory() as d,patch("recovery.lesson") as fallback:
+            self.assertIsNone(l.select([],self.now,self.now,{},Path(d)))
+            fallback.assert_not_called()
+
+    def test_no_youtube_streams(self):
+        for url in ["https://youtube.com/watch?v=123","https://upload.wikimedia.org.evil.com/demo.mp4","file:///data"]:
+            self.assertFalse(l.source_url(url))
+
+    @patch("licensed.youtube")
+    def test_current_licensed_only(self,api):
+        def item(i,views,license="creativeCommon",age=3):
+            return dict(id=str(i),snippet=dict(liveBroadcastContent="none",publishedAt=(self.now-timedelta(hours=age)).isoformat()),
+                        statistics=dict(viewCount=views),status=dict(license=license,privacyStatus="public"))
+        api.side_effect=[[{"id":{"videoId":"a"}}],[item(1,7),item(2,900,"youtube"),item(3,40),item(4,450,age=27)]]
+        self.assertEqual([v["id"] for v in l.discover(self.now,self.now)],["3","1"])
+
+    @patch("licensed.time.sleep")
+    @patch("licensed.get")
+    def test_two_license_checks(self,get,sleep):
+        meta={"LicenseShortName":{"value":"CC BY 4.0"},"LicenseUrl":{"value":l.BY},"Artist":{"value":"Example"}}
+        page={"imageinfo":[dict(extmetadata=meta,mime="video/webm",size=200,url="link",descriptionurl="page")],
+              "revisions":[{"slots":{"main":{"content":"|source=https://www.youtube.com/watch?v=abcdefghijk"}}}]}
+        get.return_value={"query":{"pages":[page]}}
+        self.assertIn("abcdefghijk",l.commons_matches(["abcdefghijk"]))
+        self.assertFalse(l.commons_matches(["otherid1234"]))
+        meta["LicenseShortName"]["value"]="CC BY-ND 4.0"
+        self.assertFalse(l.commons_matches(["abcdefghijk"]))
+
+    @patch("licensed.model")
+    def test_review_retry(self,model):
+        script=dict(topic="AI",frames=[3,8,14,19],lines=["Demo example here now "*4]*4,voice=["परीक्षण"]*4,headings=["Demo"]*4)
+        model.side_effect=[dict(script,frames=[0]*4),script,{"supported":True}]
+        self.assertEqual(l.script_for({"snippet":{"title":"X","description":"Y"}},[{}]*24,{"state":"test"}),script)
+        self.assertEqual(model.call_count,3)

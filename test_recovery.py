@@ -15,7 +15,7 @@ class RecoveryTests(TestCase):
     def test_windows(self):
         for cron,slot in (r.PRIMARY | r.BACKUP).items():
             with patch.dict(os.environ,CRON=cron):
-                t=self.moment({"morning":10,"afternoon":15,"evening":21}[slot])
+                t=self.moment({"noon":12,"dusk":18,"morning":10,"afternoon":15,"evening":21}[slot])
                 self.assertEqual(r.slot_for(t),slot)
                 self.assertIsNone(r.slot_for(self.moment(3)))
                 self.assertTrue(daily.already_done([dict(timestamp=t.isoformat(),

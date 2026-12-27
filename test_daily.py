@@ -6,7 +6,7 @@ import daily
 
 class DailyTests(unittest.TestCase):
     def test_schedule(self):
-        self.assertEqual(len(daily.SLOTS),3)
+        self.assertEqual(len(daily.SLOTS),5)
 
     @patch('daily.ask',return_value={'picks':[{'index':i,'topic':'Tech'} for i in [0,0,8,1,2,3]]})
     def test_shortlist(self,ask):
@@ -19,7 +19,7 @@ class DailyTests(unittest.TestCase):
         media=[dict(media_product_type='REELS',timestamp=now.isoformat(),caption='#BriefMorning')]
         self.assertTrue(daily.already_done(media,now,'morning'))
         self.assertFalse(daily.already_done(media,now,'evening'))
-        self.assertTrue(daily.already_done(media*3,now,'evening'))
+        self.assertTrue(daily.already_done(media*5,now,'evening'))
 
     @patch('daily.graph',return_value={'data':[{'name':k,'values':[{'value':v}]} for k,v in
                                                  [('reach',500),('saved',8),('shares',2)]]})

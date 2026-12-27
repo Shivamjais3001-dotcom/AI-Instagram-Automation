@@ -3,7 +3,7 @@ on:
   schedule:
     # Each tick reconciles actual IST time, including delayed ticks.
     - cron: '37 * * * *'
-    - cron: '23 4,9,15 * * *'
+    - cron: '23 4,6,9,12,15 * * *'
   workflow_dispatch:
     inputs:
       fill_queue:
@@ -16,7 +16,7 @@ on:
         default: false
   push:
     branches: [main]
-    paths: ['.github/workflows/daily.yml', 'daily.py', 'news.py', 'buffer_reels.py', 'recovery.py', 'test_queue.py', 'direction.py', 'graphics.py', 'test_direction.py', 'growth.py', 'test_feedback.py']
+    paths: ['licensed.py','test_licensed.py','.github/workflows/daily.yml', 'daily.py', 'news.py', 'buffer_reels.py', 'recovery.py', 'test_queue.py', 'direction.py', 'graphics.py', 'test_direction.py', 'growth.py', 'test_feedback.py']
 permissions:
   contents: read
 concurrency:
@@ -60,20 +60,25 @@ jobs:
           key: reel-strategy-v1-${{ vars.IG_HANDLE }}-${{ github.run_id }}
           restore-keys: |
             reel-strategy-v1-${{ vars.IG_HANDLE }}-
-      - name: Rank fresh topics and check the script
+      - name: Install clip inspection tools
+        if: github.event_name != 'push'
+        run: sudo apt-get update -qq && sudo apt-get install -y ffmpeg
+      - name: Rank licensed videos and verify highlights
+        if: github.event_name != 'push'
         env:
+          YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           BUFFER_API_KEY: ${{ secrets.BUFFER_API_KEY }}
           META_TOKEN: ${{ secrets.META_TOKEN }}
           IG_USER_ID: ${{ secrets.IG_USER_ID }}
         run: python -u daily.py plan
       - name: Save public source list only
-        if: hashFiles('out/daily/top3.json') != ''
+        if: hashFiles('out/daily/top5.json') != ''
         continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
-          name: daily-news-${{ matrix.pass_number }}
-          path: out/daily/top3.json
+          name: licensed-picks-${{ matrix.pass_number }}
+          path: out/daily/top5.json
           retention-days: 2
       - name: Check readiness
         id: ready
@@ -100,7 +105,7 @@ jobs:
           sudo apt-get install -y ffmpeg fonts-dejavu-core libsndfile1
           python -m pip install torch==2.6.0 torchaudio==2.6.0 --index-url https://download.pytorch.org/whl/cpu
           python -m pip install chatterbox-tts==0.1.7
-      - name: Render private narration and animated typography
+      - name: Render licensed cuts with private narration
         if: steps.ready.outputs.ok == 'yes'
         env:
           VOICE_REF_B64: ${{ secrets.VOICE_REF_B64 }}
