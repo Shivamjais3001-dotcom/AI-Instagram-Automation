@@ -2,7 +2,7 @@
 
 [Open the demo in Colab](https://colab.research.google.com/github/Shivamjais3001-dotcom/AI-Instagram-Automation/blob/main/Start.ipynb) · [Actions](../../actions) · [Repository secrets](../../settings/secrets/actions)
 
-Each publishing pass creates at most one standalone Reel. [Daily operation](#daily-faceless-tech) covers the two-pass automation. A single narration covers a question, how it works, a concrete example and a practical check. The renderer accepts more than 20 and up to 60 seconds of speech. Short or incomplete stories are skipped or flagged. The offline demo is a separate silent layout test.
+Each publishing pass creates at most one standalone Reel. [Daily operation](#daily-faceless-tech) covers the scheduled automation. A single narration covers a question, how it works, a concrete example and a practical check. The renderer accepts more than 20 and up to 60 seconds of speech. Short or incomplete stories are skipped or flagged. The offline demo is a separate silent layout test.
 
 ## Four independent videos
 
@@ -40,11 +40,11 @@ Four highlights from each eligible video are selected from sampled frames. Only 
 ### Configure once
 
 1. Connect the Instagram professional account in Buffer for automatic publishing. Give the Buffer API key account and post read access, post and media upload write access, and insights access for measurement. Keep track of key expiry and replace expiring keys in Actions secrets.
-2. Store `BUFFER_API_KEY`, `GEMINI_API_KEY` and `VOICE_REF_B64` in repository Actions secrets. Use a short mono Ogg Opus reference of your own voice encoded in base64. Never commit recordings or paste secret values into issues. Review workflow changes before granting access to these secrets.
+2. Store `BUFFER_API_KEY` and `VOICE_REF_B64` in repository Actions secrets. Use a short mono Ogg Opus reference of your own voice encoded in base64. Never commit recordings or paste secret values into issues. Review workflow changes before granting access to these secrets.
 3. Set the Actions variable `IG_HANDLE` to the exact target username. The workflow checks that one matching Instagram channel is available. Leave both manual inputs unchecked to rehearse without publishing. For a local preview, run `python daily.py plan` then `python personal_voice.py` with the workflow dependencies and review `out/daily/reel.mp4`.
 4. Set `AUTO_PUBLISH=yes` to allow live publishing. Keep paid billing disabled if using free quotas. The optional direct Meta path uses `IG_USER_ID` and `META_TOKEN` instead of Buffer and supports current-slot posting only.
 
 ### How the queue works
 
-Target times are **09:07, 11:07, 14:07, 17:07 and 20:07 IST**. Five single scheduled passes prepare one slot each, up to 16 hours ahead. Manual queue fills can prepare two. For zero spend keep Gemini on an unbilled project and avoid paid Buffer credits. API limits can interrupt delivery. GitHub may delay triggers. Check the job summary for candidate counts, missing credentials and rejection categories. An empty shortlist skips publication. A green job or a scheduled post alone does not prove delivery. Confirm the real publishing step, sent time and Instagram permalink in Buffer. Never retry an uncertain submission without checking the queue.
+Target times are **09:07, 11:07, 14:07, 17:07 and 20:07 IST**. Five single scheduled passes prepare one slot each, up to 16 hours ahead. Manual queue fills can prepare two. Daily scripts and visual reviews run locally on the runner via Ollama qwen3-vl:4b-instruct with cloud inference disabled. Keep Buffer on Free without paid credits. Legacy manual Gemini demos are separate and may incur charges if explicitly run. API limits can interrupt delivery. GitHub may delay triggers. Check the job summary for candidate counts, missing credentials and rejection categories. An empty shortlist skips publication. A green job or a scheduled post alone does not prove delivery. Confirm the real publishing step, sent time and Instagram permalink in Buffer. Never retry an uncertain submission without checking the queue.
 

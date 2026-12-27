@@ -65,3 +65,12 @@ class LicensedTests(unittest.TestCase):
             l.validate({"suitable":False},24)
         self.assertTrue(l.source_url("https://upload.wikimedia.org/wikipedia/commons/2/2c/demo.webm?download=1"))
         self.assertFalse(l.source_url("https://upload.wikimedia.org/other/demo.webm?download=1"))
+
+    @patch("licensed.get")
+    def test_model_cannot_call_paid_api(self,get):
+        get.return_value={"message":{"content":'{"supported":true}'}}
+        self.assertTrue(l.model([{"text":"check"}],0,review=True)["supported"])
+        url,headers,payload=get.call_args.args
+        self.assertEqual(url,"http://127.0.0.1:11434/api/chat")
+        self.assertEqual(set(headers),{"Content-Type"})
+        self.assertNotIn(b"cloud",payload)

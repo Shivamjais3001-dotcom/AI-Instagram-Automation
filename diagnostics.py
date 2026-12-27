@@ -55,7 +55,7 @@ if __name__ == "__main__":
         "buffer_read": buffer,
         "publishing_enabled": lambda: os.getenv("AUTO_PUBLISH") == "yes",
         "commons_read": lambda: isinstance(licensed.commons_matches(["zql48do23Sc"]), dict),
-        "gemini": lambda: licensed.model([{"text":'Return exactly {"ready":true} as JSON.'}],0).get("ready") is True,
+        "local_model": lambda: licensed.model([{"text":'Return exactly {"ready":true} as JSON.'}],0).get("ready") is True,
         "youtube": youtube,
     }
     results = [check(k, checks[k]) for k in sys.argv[1:]]
