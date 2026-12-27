@@ -58,3 +58,9 @@ class LicensedTests(unittest.TestCase):
             self.assertEqual(l.shortlist(rows,{}),{"abc":(*item,True)})
             exact.assert_called_once_with([])
             self.assertEqual(l.shortlist(rows,[{"caption":"page"}]),{})
+
+    def test_unsuitable_and_media_url(self):
+        with self.assertRaises(l.Reject):
+            l.validate({"suitable":False},24)
+        self.assertTrue(l.source_url("https://upload.wikimedia.org/wikipedia/commons/2/2c/demo.webm?download=1"))
+        self.assertFalse(l.source_url("https://upload.wikimedia.org/other/demo.webm?download=1"))
