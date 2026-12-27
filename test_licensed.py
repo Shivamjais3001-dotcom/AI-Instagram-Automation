@@ -45,9 +45,10 @@ class LicensedTests(unittest.TestCase):
         self.assertFalse(l.commons_matches(["abcdefghijk"]))
 
     @patch("licensed.model")
-    def test_review_retry(self,model):
+    @patch("licensed.highlights",return_value=[3,8,14,19])
+    def test_review_retry(self,picks,model):
         script=dict(topic="AI",frames=[3,8,14,19],lines=["Demo example here now "*4]*4,voice=["परीक्षण"]*4,headings=["Demo"]*4)
-        model.side_effect=[dict(script,frames=[0]*4),script,{"supported":True}]
+        model.side_effect=[dict(script,suitable=True,frames=[0]*4),dict(script,suitable=True,frames=[0,1,2,3]),{"supported":True}]
         self.assertEqual(l.script_for({"snippet":{"title":"X","description":"Y"}},[{}]*24,{"state":"test"}),script)
         self.assertEqual(model.call_count,3)
 
