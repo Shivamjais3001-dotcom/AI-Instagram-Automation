@@ -118,14 +118,20 @@ def publish(target, path, caption, target_time=None):
         schedulingType:automatic mode:customScheduled
         metadata:{instagram:{type:reel shouldShareToFeed:true isAiGenerated:true}}
         channelId:%s text:%s dueAt:%s assets:[{video:{id:%s metadata:{thumbnailOffset:400}}}]
-    }) { ... on PostActionSuccess {post{id}} ... on MutationError {message} } }''' %
+    }) { ... on PostActionSuccess {post{id channelId status dueAt}} ... on MutationError {message} } }''' %
         tuple(json.dumps(v) for v in (channel, caption, due.strftime("%Y-%m-%dT%H:%M:%S.000Z"),
                                       asset["id"])))["createPost"]
     if not post.get("post", {}).get("id"):
         raise RuntimeError("Buffer did not confirm scheduling")
     print("Buffer scheduled one Reel. Delivery is not yet confirmed.",flush=True)
     if due > earliest + timedelta(seconds=15):
-        return verify_queue(post["post"]["id"], channel, due)
+        created=post["post"]
+        if created.get("channelId")==channel and created.get("status")=="scheduled" and created.get("dueAt"):
+            stamp=datetime.fromisoformat(created["dueAt"].replace("Z","+00:00"))
+            if abs((stamp-due).total_seconds())<2:
+                print("Buffer queue verified for",stamp.isoformat(),"Delivery pending.")
+                return
+        return verify_queue(created["id"], channel, due)
     verify_delivery(post["post"]["id"], channel)
 
 

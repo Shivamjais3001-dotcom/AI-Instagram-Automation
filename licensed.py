@@ -135,7 +135,7 @@ def rights(p):
     field=lambda k:meta.get(k,{}).get("value","")
     license_url=field("LicenseUrl").replace("http://","https://").rstrip("/")+"/"
     raw=p.get("revisions",[{}])[0].get("slots",{}).get("main",{}).get("content","")
-    page=info.get("descriptionurl","")
+    page=info.get("descriptionurl","").replace("/wiki/File%3A","/wiki/File:")
     author=clean(field("Attribution") or field("Artist"))
     if (license_url not in LICENSES or field("LicenseShortName") not in
         ({'CC0','CC0 1.0'} if LICENSES[license_url]=='CC0' else {LICENSES[license_url]})
@@ -148,12 +148,41 @@ def rights(p):
     return (info["url"],page,author,license_url,clean(p.get("title","File:").removeprefix("File:")))
 
 
+def supply(pages,category):
+    stats=Counter()
+    for p in pages:
+        info=p.get("imageinfo",[{}])[0]
+        meta=info.get("extmetadata",{})
+        key=meta.get("LicenseShortName",{}).get("value","")
+        if key in LICENSES.values():
+            stats["license"]+=1
+            stats["url"]+=int(source_url(info.get("url","")))
+            stats["hd"]+=int(info.get("height",0)>=480)
+            stats["page"]+=int(info.get("descriptionurl","").startswith("https://commons.wikimedia.org/wiki/File"))
+            stats["link"]+=int(bool(meta.get("LicenseUrl",{}).get("value")))
+            stats["creator"]+=int(bool(meta.get("Artist",{}).get("value")))
+        if rights(p):
+            stats["eligible"]+=1
+    print("Supply",category,len(pages),dict(stats),flush=True)
+
+
 def related(topic):
+    if topic=="robots":
+        seeds=["File:Robot arm R1 operation of the autonomous laboratory for the accelerated synthesis of novel materials (handling powders and slurries in the sample preparation station).webm","File:Robot arm R2 operation of the autonomous laboratory for the accelerated synthesis of novel materials (moving crucibles).webm","File:Robot arm R3 (UR5e) retrieving powder samples (post-annealing) and cooperating with an Aeris X-ray diffractometer for their characterization (autonomous lab).webm"]
+        time.sleep(1)
+        files=commons(titles="|".join(seeds),prop="imageinfo|revisions",rvprop="content",rvslots="main",
+                      iiprop="url|mime|size|extmetadata").get("pages",[])
+        supply(files,"lab")
+        for p in reversed(files):
+            item=rights(p)
+            if item:
+                yield item
     for category in CATEGORIES.get(topic,[topic]):
         time.sleep(1)
         data=commons(generator="categorymembers",gcmtitle="Category:Videos of "+category,
-                     gcmtype="file",gcmlimit=35,prop="imageinfo|revisions",
+                     gcmtype="file",gcmlimit=50,prop="imageinfo|revisions",
                      rvprop="content",rvslots="main",iiprop="url|mime|size|extmetadata")
+        supply(data.get("pages",[]),category)
         for p in data.get("pages",[]):
             item=rights(p)
             if item:

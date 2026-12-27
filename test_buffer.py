@@ -79,3 +79,17 @@ class BudgetTests(unittest.TestCase):
             self.assertEqual(q.call_count,4)
             with self.assertRaises(ValueError):
                 b.account()
+
+    @patch.dict(os.environ, AUTO_PUBLISH="yes", GITHUB_EVENT_NAME="schedule", BUFFER_API_KEY="test")
+    @patch("buffer_reels.call")
+    def test_schedule_receipt_in_mutation(self,call):
+        due=b.datetime.now(b.timezone.utc)+b.timedelta(hours=2)
+        path=Mock()
+        path.name="reel.mp4"
+        path.stat.return_value.st_size=4
+        path.read_bytes.return_value=b"test"
+        post=dict(id="p",channelId="c",status="scheduled",dueAt=due.isoformat())
+        call.side_effect=[dict(type="video",status="ready",id="a"),dict(data=dict(createPost=dict(post=post)))]
+        b.publish(("o","c"),path,"caption",target_time=due)
+        self.assertEqual(call.call_count,2)
+        self.assertIn(b"post{id channelId status dueAt}",call.call_args.args[2])
