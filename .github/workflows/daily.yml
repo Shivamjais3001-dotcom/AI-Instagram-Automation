@@ -16,7 +16,7 @@ on:
         default: false
   push:
     branches: [main]
-    paths: ['licensed.py','test_licensed.py','.github/workflows/daily.yml', 'daily.py', 'news.py', 'buffer_reels.py', 'recovery.py', 'test_queue.py', 'direction.py', 'graphics.py', 'test_direction.py', 'growth.py', 'test_feedback.py']
+    paths: ['diagnostics.py','licensed.py','test_licensed.py','.github/workflows/daily.yml', 'daily.py', 'news.py', 'buffer_reels.py', 'recovery.py', 'test_queue.py', 'direction.py', 'graphics.py', 'test_direction.py', 'growth.py', 'test_feedback.py']
 permissions:
   contents: read
 concurrency:
@@ -52,6 +52,32 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y ffmpeg fonts-dejavu-core
           python -m unittest
+      - name: Check account and publishing switch without posting
+        if: github.event_name == 'push' && contains(github.event.head_commit.message, '[service-check]')
+        env:
+          BUFFER_API_KEY: ${{ secrets.BUFFER_API_KEY }}
+          AUTO_PUBLISH: ${{ vars.AUTO_PUBLISH }}
+        run: python diagnostics.py buffer_read publishing_enabled
+      - name: Decode private voice in memory
+        if: always() && github.event_name == 'push' && contains(github.event.head_commit.message, '[service-check]')
+        env:
+          VOICE_REF_B64: ${{ secrets.VOICE_REF_B64 }}
+        run: python diagnostics.py voice_decode
+      - name: Verify script service and Commons
+        if: always() && github.event_name == 'push' && contains(github.event.head_commit.message, '[service-check]')
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: python diagnostics.py gemini commons_read
+      - name: Check YouTube access and licensed supply
+        if: always() && github.event_name == 'push' && contains(github.event.head_commit.message, '[service-check]')
+        env:
+          YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
+        run: |
+          if [[ -z "$YOUTUBE_API_KEY" ]]; then
+            echo "::error::Missing YOUTUBE_API_KEY. Discovery blocked."
+            exit 1
+          fi
+          python diagnostics.py youtube
       - name: Load latest format choices
         uses: actions/cache/restore@v4
         continue-on-error: true
@@ -71,7 +97,12 @@ jobs:
           BUFFER_API_KEY: ${{ secrets.BUFFER_API_KEY }}
           META_TOKEN: ${{ secrets.META_TOKEN }}
           IG_USER_ID: ${{ secrets.IG_USER_ID }}
-        run: python -u daily.py plan
+        run: |
+          if [[ -z "$YOUTUBE_API_KEY" ]]; then
+            echo "::error::Missing YOUTUBE_API_KEY. No clips can be selected."
+            exit 1
+          fi
+          python -u daily.py plan
       - name: Save public source list only
         if: hashFiles('out/daily/top5.json') != ''
         continue-on-error: true
