@@ -38,7 +38,7 @@ class LicensedTests(unittest.TestCase):
         meta={"LicenseShortName":{"value":"CC BY 4.0"},"LicenseUrl":{"value":l.BY},"Artist":{"value":"Example"}}
         page={"imageinfo":[dict(extmetadata=meta,mime="video/webm",size=200,url="link",descriptionurl="page")],
               "revisions":[{"slots":{"main":{"content":"|source=https://www.youtube.com/watch?v=abcdefghijk"}}}]}
-        get.return_value={"query":{"pages":[page]}}
+        get.return_value={"query":{"search":[{"pageid":1}],"pages":[page]}}
         self.assertIn("abcdefghijk",l.commons_matches(["abcdefghijk"]))
         self.assertFalse(l.commons_matches(["otherid1234"]))
         meta["LicenseShortName"]["value"]="CC BY-ND 4.0"

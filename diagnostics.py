@@ -36,6 +36,8 @@ def youtube():
 def check(name, fn):
     try:
         status = "OK" if fn() else "NOT READY"
+    except licensed.Reject as e:
+        status = str(e)
     except Exception as e:
         status = type(e).__name__ + " " + str(getattr(e, "code", ""))
     line = "Service check " + name + " = " + status

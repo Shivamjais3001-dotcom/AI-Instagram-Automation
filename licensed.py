@@ -67,18 +67,29 @@ def clean(s):
     return " ".join(html.unescape(re.sub("<[^>]*>","",s)).split())
 
 
+def commons(**params):
+    response=get("https://commons.wikimedia.org/w/api.php?"+urlencode(dict(
+        action="query",format="json",formatversion=2,**params)))
+    if "error" in response:
+        code=re.sub("[^a-zA-Z0-9_-]", "", str(response["error"].get("code","unknown")))[:60]
+        raise Reject("Commons API error "+code)
+    return response.get("query",{})
+
+
 def commons_matches(ids):
     # One batch search per ten IDs. Search results alone are never license evidence.
     found={}
     for offset in range(0,len(ids),10):
         group=ids[offset:offset+10]
         expr="filetype:video ("+" OR ".join('insource:"'+i+'"' for i in group)+")"
-        data=get("https://commons.wikimedia.org/w/api.php?"+urlencode(dict(
-            action="query",format="json",formatversion=2,generator="search",
-            gsrnamespace=6,gsrsearch=expr,gsrlimit=30,prop="imageinfo|revisions",
-            rvprop="content",rvslots="main",iiprop="url|mime|size|extmetadata")))
-        check("error" not in data,"Commons API error")
-        for p in data.get("query",{}).get("pages",[]):
+        hits=commons(list="search",srnamespace=6,srsearch=expr,srlimit=12,srprop="").get("search",[])
+        if not hits:
+            time.sleep(1)
+            continue
+        data=commons(pageids="|".join(str(hit["pageid"]) for hit in hits),
+                     prop="imageinfo|revisions",rvprop="content",rvslots="main",
+                     iiprop="url|mime|size|extmetadata")
+        for p in data.get("pages",[]):
             raw=p.get("revisions",[{}])[0].get("slots",{}).get("main",{}).get("content","")
             src=re.search(r"(?im)^\s*\|\s*source\s*=([^\n]+)",raw)
             if not src or not p.get("imageinfo"):
@@ -130,7 +141,7 @@ def sample(path,duration):
 
 
 def model(parts,attempt):
-    name=("gemini-3.1-flash-lite","gemini-3.5-flash-lite")[attempt]
+    name="gemini-3.1-flash-lite"
     out=get("https://generativelanguage.googleapis.com/v1beta/models/"+name+":generateContent",
             {"Content-Type":"application/json","x-goog-api-key":os.environ["GEMINI_API_KEY"]},
             json.dumps({"contents":[{"parts":parts}],"generationConfig":{"temperature":0.15,
