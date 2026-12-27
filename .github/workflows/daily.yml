@@ -70,6 +70,7 @@ jobs:
       - name: Check YouTube access and licensed supply
         if: always() && github.event_name == 'push' && contains(github.event.head_commit.message, '[service-check]')
         env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
         run: |
           if [[ -z "$YOUTUBE_API_KEY" ]]; then

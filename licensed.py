@@ -48,14 +48,14 @@ def youtube(method, **params):
 
 def discover(now,due):
     start=max(due,now+timedelta(minutes=30))-timedelta(hours=24)
-    ids=youtube("search",part="id",type="video",videoLicense="creativeCommon",
+    ids=youtube("search",part="id",type="video",videoCategoryId="28",
                 order="viewCount",safeSearch="strict",regionCode="IN",maxResults=50,
                 publishedAfter=start.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
                 q="AI|technology|robotics|smartphone|science|software|space|engineering")
     if not ids:
         return []
     rows=youtube("videos",part="snippet,statistics,status",id=",".join(x["id"]["videoId"] for x in ids))
-    return sorted([v for v in rows if v["status"]["license"]=="creativeCommon"
+    return sorted([v for v in rows if v["status"]["license"] in ("creativeCommon","youtube")
                    and v["status"]["privacyStatus"]=="public"
                    and v["snippet"]["liveBroadcastContent"]=="none"
                    and start<=datetime.fromisoformat(v["snippet"]["publishedAt"].replace("Z","+00:00"))<=now
@@ -97,17 +97,106 @@ def commons_matches(ids):
             linked=set(re.findall(r"(?:youtube\.com/watch\?v=|youtu\.be/|\{\{[Yy]ou[Tt]ube\|)([\w-]{11})(?![\w-])",src[1]))
             if len(linked)!=1 or not linked.issubset(group):
                 continue
-            info=p["imageinfo"][0]
-            meta=info.get("extmetadata",{})
-            field=lambda k:meta.get(k,{}).get("value","")
-            if (field("LicenseUrl").replace("http://","https://").rstrip("/")!=BY.rstrip("/")
-                or field("LicenseShortName")!="CC BY 4.0" or field("Restrictions")
-                or not field("Artist") or info["mime"] not in ("video/webm","video/mp4")
-                or info["size"]>400_000_000 or re.search(r"(?i)copyvio|deletion request|no permission|disputed|license review needed",raw)):
-                continue
-            found[next(iter(linked))]=(info["url"],info["descriptionurl"],clean(field("Attribution") or field("Artist")))
-        time.sleep(1)
+            item=rights(p)
+            if item:
+                found[video_id]=item
     return found
+
+
+LICENSES = {
+    BY:"CC BY 4.0",
+    "https://creativecommons.org/licenses/by/3.0/":"CC BY 3.0",
+    "https://creativecommons.org/licenses/by/2.0/":"CC BY 2.0",
+    "https://creativecommons.org/publicdomain/zero/1.0/":"CC0",
+}
+TOPICS = {
+    "robots":r"robots?|robotic\w*|humanoids?|autonomous|automation|रोबोट",
+    "smartphones":r"phones?|smartphones?|iphone\w*|android|samsung|pixel|mobile|फोन",
+    "artificial intelligence":r"ai|artificial intelligence|chatgpt|openai|gemini|llms?|deep learning|machine learning|claude",
+    "spaceflight":r"rocket\w*|nasa|spacex|isro|satellite\w*|moon|mars|space|astronaut\w*",
+    "drones":r"drones?|quadcopter\w*|uav",
+    "electric vehicles":r"electric cars?|evs?|tesla|electric vehicle\w*",
+    "computers":r"pc|cpu|gpu|chip\w*|semiconductor\w*|nvidia|computer\w*|laptop\w*|linux|software|windows|coding|python",
+    "3D printing":r"3d print\w*|additive manufacturing",
+    "solar power":r"solar|photovoltaic\w*",
+    "batteries":r"batter\w*|lithium|charging",
+    "cameras":r"cameras?|photography",
+    "aircraft":r"aircraft|planes?|aviation|airbus|boeing",
+}
+CATEGORIES = {"spaceflight":["rocket launches","spaceflight"],"artificial intelligence":["artificial intelligence","machine learning"],
+              "computers":["computers","computer software"],"robots":["robots","robotics"]}
+
+
+def rights(p):
+    if not p.get("imageinfo"):
+        return
+    info=p["imageinfo"][0]
+    meta=info.get("extmetadata",{})
+    field=lambda k:meta.get(k,{}).get("value","")
+    license_url=field("LicenseUrl").replace("http://","https://").rstrip("/")+"/"
+    raw=p.get("revisions",[{}])[0].get("slots",{}).get("main",{}).get("content","")
+    page=info.get("descriptionurl","")
+    author=clean(field("Attribution") or field("Artist"))
+    if (license_url not in LICENSES or field("LicenseShortName") not in
+        ({'CC0','CC0 1.0'} if LICENSES[license_url]=='CC0' else {LICENSES[license_url]})
+        or field("Restrictions") or not author or info.get("mime") not in ("video/webm","video/mp4")
+        or not page.startswith("https://commons.wikimedia.org/wiki/File:") or not source_url(info.get("url",""))
+        or info.get("height",0)<480 or info.get("size",0)>400_000_000
+        or (info.get("duration") and not 48<=float(info["duration"])<=1800)
+        or re.search(r"(?i)copyvio|deletion request|no permission|disputed|license review needed|noncommercial",raw)):
+        return
+    return (info["url"],page,author,license_url,clean(p.get("title","File:").removeprefix("File:")))
+
+
+def related(topic):
+    for category in CATEGORIES.get(topic,[topic]):
+        time.sleep(1)
+        data=commons(generator="categorymembers",gcmtitle="Category:Videos of "+category,
+                     gcmtype="file",gcmlimit=35,prop="imageinfo|revisions",
+                     rvprop="content",rvslots="main",iiprop="url|mime|size|extmetadata")
+        for p in data.get("pages",[]):
+            item=rights(p)
+            if item:
+                yield item
+    time.sleep(1)
+    data=commons(generator="search",gsrsearch='filetype:video "'+topic+'"',gsrnamespace=6,
+                 gsrlimit=25,prop="imageinfo|revisions",rvprop="content",rvslots="main",
+                 iiprop="url|mime|size|extmetadata")
+    for p in data.get("pages",[]):
+        item=rights(p)
+        if item:
+            yield item
+
+
+def shortlist(rows,media):
+    candidates=[]
+    used=set()
+    for i,v in rows.items():
+        title=v["snippet"]["title"].lower()
+        topic=next((k for k,pat in TOPICS.items() if re.search(r"\b(?:"+pat+r")\b",title)),None)
+        if topic and topic not in used:
+            candidates.append((i,topic))
+            used.add(topic)
+        if len(candidates)==10:
+            break
+    exact=commons_matches([i for i,_ in candidates if rows[i]["status"]["license"]=="creativeCommon"])
+    matches={}
+    for i,topic in candidates:
+        try:
+            options=[exact[i]] if i in exact else related(topic)
+            for item in options:
+                if any(item[1] in m.get("caption","") for m in media):
+                    continue
+                if any(item[1]==prev[1] for prev in matches.values()):
+                    continue
+                matches[i]=(*item,i not in exact)
+                break
+        except Reject as exc:
+            print("Topic search skipped",topic,str(exc))
+        if len(matches)==5:
+            break
+    print("Distinct topics",len(candidates),"exact copies",len(exact),"licensed candidates",len(matches))
+    return matches
 
 
 def source_url(url):
@@ -169,6 +258,8 @@ def validate(obj,n):
 
 def script_for(v,frames,style):
     evidence=json.dumps({k:v["snippet"][k][:1000] for k in ("title","description")})
+    if v.get("illustration"):
+        evidence+="\nINDEPENDENT ILLUSTRATIVE FOOTAGE: "+v["illustration"]+". The YouTube title is a topic cue only. Explain the shared concept and what is visible. Never imply it is the same product, event, date or video. Return {} if unrelated. No claims based solely on the YouTube description."
     why=""
     for attempt in range(2):
         try:
@@ -207,7 +298,7 @@ def select(media,now,due,style,out):
               and not any(v["id"] in m.get("caption","") for m in media)}
         counts["fresh_unused"]=len(rows)
         stage="Commons"
-        matches=commons_matches(list(rows))
+        matches=shortlist(rows,media)
         eligible=[i for i in rows if i in matches and source_url(matches[i][0])
                   and matches[i][1].startswith("https://commons.wikimedia.org/wiki/File:")
                   and not any(matches[i][1] in m.get("caption","") for m in media)]
@@ -216,9 +307,11 @@ def select(media,now,due,style,out):
             "views":rows[i]["statistics"]["viewCount"]} for i in eligible[:5]],indent=2))
         for i in eligible[:5]:
             v=rows[i]
-            url,page,author=matches[i]
+            url,page,author,license_url,file_title,illustrative=matches[i]
+            if illustrative:
+                v=dict(v,illustration=file_title)
             title=clean(v["snippet"]["title"])
-            credit=f'{title} — {author} / {clean(v["snippet"]["channelTitle"])} | {page} | CC BY 4.0 {BY} | Excerpts, reframed, audio replaced, Hindi commentary added.'
+            credit=f'{"Illustrative footage" if illustrative else "Footage"}: {file_title} — {author} | {page} | {LICENSES[license_url]} {license_url} | Excerpts, reframed, audio replaced, Hindi commentary added.' 
             if not author or len(credit)>880 or re.search(r"[@#]|[\r\n]",credit):
                 counts["credit review needed"]+=1
                 continue
@@ -230,7 +323,7 @@ def select(media,now,due,style,out):
                 stage="Gemini"
                 script=script_for(v,frames,style)
                 story=dict(title=title,topic=script["topic"],date=v["snippet"]["publishedAt"],
-                           source="YouTube",link=YT+i,credit=credit,license=BY,media=url,
+                           source="YouTube topic",link=YT+i,credit=credit,license=license_url,media=url,footage=page,
                            sha256=digest(path),duration=duration)
                 return story,script
             except (OSError,ValueError,KeyError,TypeError,subprocess.SubprocessError) as e:
@@ -251,7 +344,7 @@ def select(media,now,due,style,out):
 
 def verify(data,out):
     story=data["story"]
-    check(story.get("license")==BY and BY in story["credit"] and source_url(story["media"])
+    check(story.get("license") in LICENSES and story["license"] in story["credit"] and source_url(story["media"])
           and digest(out/"source.video")==story["sha256"],"missing or changed licensed media")
 
 

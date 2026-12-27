@@ -307,7 +307,7 @@ def post():
     if data["day"]!=str(due.date()) or not timedelta()<=age<=timedelta(hours=24):
         raise ValueError("Expired news")
     uid,media,_=account()
-    if already_done(media,due,data["slot"]) or any(story["link"] in m.get("caption","") for m in media):
+    if already_done(media,due,data["slot"]) or any(story["link"] in m.get("caption","") or (story.get("footage") and story["footage"] in m.get("caption","")) for m in media):
         print("Duplicate skipped")
         return
     style=data["style"]

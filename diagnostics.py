@@ -27,11 +27,10 @@ def buffer():
 
 def youtube():
     now = datetime.now(daily.IST)
-    videos = licensed.discover(now, now)
-    print("Eligible YouTube search results", len(videos))
-    if videos:
-        print("Matching licensed downloads", len(licensed.commons_matches([v["id"] for v in videos])))
-    return True
+    from tempfile import TemporaryDirectory
+    with TemporaryDirectory() as folder:
+        result = licensed.select([], now, now, {"state":"retention"}, Path(folder))
+        return bool(result)
 
 
 def check(name, fn):
