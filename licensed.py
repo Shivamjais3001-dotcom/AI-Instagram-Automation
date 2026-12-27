@@ -77,16 +77,16 @@ def commons(**params):
 
 
 def commons_matches(ids):
-    # One batch search per ten IDs. Search results alone are never license evidence.
+    # Resolve external references directly via MediaWiki's link index.
+    # This avoids the expensive full-text source search on unindexed video IDs.
     found={}
-    for offset in range(0,len(ids),10):
-        group=ids[offset:offset+10]
-        expr="filetype:video ("+" OR ".join('insource:"'+i+'"' for i in group)+")"
-        hits=commons(list="search",srnamespace=6,srsearch=expr,srlimit=12,srprop="").get("search",[])
-        if not hits:
-            time.sleep(1)
-            continue
-        data=commons(pageids="|".join(str(hit["pageid"]) for hit in hits),
+    for video_id in ids:
+        if len(found)>=5:
+            break
+        group=[video_id]
+        time.sleep(1)
+        data=commons(generator="exturlusage",geunamespace=6,geuprotocol="https",
+                     geuquery="www.youtube.com/watch?v="+video_id,geulimit=10,
                      prop="imageinfo|revisions",rvprop="content",rvslots="main",
                      iiprop="url|mime|size|extmetadata")
         for p in data.get("pages",[]):

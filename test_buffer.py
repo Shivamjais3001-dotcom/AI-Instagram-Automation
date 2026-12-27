@@ -62,3 +62,20 @@ class BufferTests(unittest.TestCase):
             query.return_value={"post":dict(post,**update)}
             with self.assertRaises(RuntimeError):
                 b.verify_delivery("p","c")
+
+
+class BudgetTests(unittest.TestCase):
+    @patch.dict(os.environ, IG_HANDLE='freeg_yan01', GITHUB_ACTIONS='true', GITHUB_EVENT_NAME='schedule')
+    @patch('buffer_reels.query')
+    def test_cached_target_still_checked(self,q):
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ,RUNNER_TEMP=tmp):
+            c=dict(id='c',service='instagram',name='freeg_yan01',isDisconnected=False,isLocked=False)
+            both=dict(posts=dict(edges=[]),pending=dict(edges=[]))
+            q.side_effect=[dict(account=dict(organizations=[dict(id='o')])),dict(channels=[c]),both,
+                           dict(both,channels=[c]),dict(both,channels=[dict(c,isLocked=True)])]
+            self.assertEqual(b.account()[0],('o','c'))
+            self.assertEqual(b.account()[0],('o','c'))
+            self.assertEqual(q.call_count,4)
+            with self.assertRaises(ValueError):
+                b.account()

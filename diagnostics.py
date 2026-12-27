@@ -21,6 +21,7 @@ def buffer():
     if os.getenv("IG_HANDLE", "").strip().lstrip("@").casefold() != "freeg_yan01":
         return False
     buffer_reels.account()
+    buffer_reels.account()
     return True
 
 

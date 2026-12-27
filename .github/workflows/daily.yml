@@ -2,8 +2,7 @@ name: Daily faceless tech
 on:
   schedule:
     # Each tick reconciles actual IST time, including delayed ticks.
-    - cron: '37 * * * *'
-    - cron: '23 4,6,9,12,15 * * *'
+    - cron: '17 0,3,6,9,12 * * *'
   workflow_dispatch:
     inputs:
       fill_queue:
@@ -25,12 +24,12 @@ concurrency:
 jobs:
   daily:
     if: github.ref == 'refs/heads/main' && vars.PAUSE_DAILY != 'yes'
-    # Serial passes let one late wake-up cover now and prepare the next slot.
+    # One pass per scheduled slot. Manual queue fills can prepare two.
     strategy:
       fail-fast: true
       max-parallel: 1
       matrix:
-        pass_number: ${{ fromJSON((github.event_name == 'schedule' || inputs.fill_queue) && '[1,2]' || '[1]') }}
+        pass_number: ${{ fromJSON(inputs.fill_queue && '[1,2]' || '[1]') }}
     runs-on: ubuntu-latest
     timeout-minutes: 55
     env:

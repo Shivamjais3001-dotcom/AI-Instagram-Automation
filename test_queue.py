@@ -45,7 +45,7 @@ class QueueTests(TestCase):
         queued=dict(id="p",text="#BriefMorning",sentAt=None,status="scheduled",dueAt=due.isoformat())
         q.side_effect=[{"account":{"organizations":[{"id":"o"}]}},
                        {"channels":[dict(id="c",name="example",service="instagram",isDisconnected=False,isLocked=False)]},
-                       {"posts":{"edges":[]}},{"posts":{"edges":[dict(node=queued)]}}]
+                       {"posts":{"edges":[]},"pending":{"edges":[dict(node=queued)]}}]
         rows=b.account()[1]
         self.assertFalse(rows[0]["sent"])
         self.assertTrue(daily.already_done(rows,due,"morning"))

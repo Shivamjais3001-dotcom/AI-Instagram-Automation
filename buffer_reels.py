@@ -4,6 +4,7 @@ import json
 import os
 import re
 import time
+from pathlib import Path
 from datetime import datetime, timedelta, timezone
 from main import call
 from recovery import live_event
@@ -30,41 +31,51 @@ def query(body):
     return response["data"]
 
 
+def channel_query(org):
+    return "{channels(input:{organizationId:"+json.dumps(org)+"}){id service name isDisconnected isLocked}}"
+
+
 def account():
     handle = os.environ["IG_HANDLE"].strip().lstrip("@").casefold()
     if not handle:
         raise ValueError("Instagram handle missing")
-    orgs = query("{ account { organizations { id } } }")["account"]["organizations"]
-    matches = []
-    for org in orgs:
-        oid = json.dumps(org["id"])
-        channels = query("{ channels(input:{organizationId:" + oid +
-                         "}) { id service name isDisconnected isLocked } }")["channels"]
-        for c in channels:
-            if c["service"] == "instagram" and c["name"].lstrip("@").casefold() == handle:
-                if c["isDisconnected"] or c["isLocked"]:
-                    raise ValueError("Instagram channel unavailable")
-                matches.append((org["id"], c["id"]))
-    if len(matches) != 1:
-        raise ValueError("Expected one matching Instagram channel")
-    org, channel = matches[0]
-    post_query = ("{posts(first:50,input:{organizationId:" + json.dumps(org) +
-                  ",filter:{channelIds:[" + json.dumps(channel) +
-                  "]}}){edges{node{id text status sentAt dueAt createdAt externalLink}}}}")
-    try:
-        measured = post_query.replace("createdAt", "createdAt metrics{type value}")
-        posts = query(measured.replace("createdAt","createdAt assets{... on VideoAsset{video{durationMs}}}"))["posts"]
-    except (RuntimeError, OSError):
-        try:
-            posts = query(measured)["posts"]
-            print("Duration metadata unavailable.")
-        except (RuntimeError, OSError):
-            print("Metrics unavailable, using post history only.")
-            posts = query(post_query)["posts"]
-    # Explicitly include upcoming posts even if a history page is full.
-    pending = {"edges":[]}
+    # Reuse only the IDs inside one isolated job. Never upload this file.
+    tmp=os.getenv("RUNNER_TEMP")
+    cache=Path(tmp)/"reel-channel.json" if tmp and os.getenv("GITHUB_ACTIONS")=="true" and handle=="freeg_yan01" else None
+    known=None
+    if cache and cache.exists():
+        known=json.loads(cache.read_text())
+    if known:
+        org,channel=known
+    else:
+        orgs=query("{account{organizations{id}}}")["account"]["organizations"]
+        matches=[]
+        for entry in orgs:
+            channels=query(channel_query(entry["id"]))["channels"]
+            for c in channels:
+                if c["service"]=="instagram" and c["name"].lstrip("@").casefold()==handle:
+                    if c["isDisconnected"] or c["isLocked"]:
+                        raise ValueError("Instagram channel unavailable")
+                    matches.append((entry["id"],c["id"]))
+        if len(matches)!=1:
+            raise ValueError("Expected one matching Instagram channel")
+        org,channel=matches[0]
+    base=("posts(first:50,input:{organizationId:"+json.dumps(org)+
+          ",filter:{channelIds:["+json.dumps(channel)+"]}}){edges{node{id text status sentAt dueAt createdAt externalLink}}}")
+    fields=base.replace("createdAt","createdAt assets{... on VideoAsset{video{durationMs}}} metrics{type value}")
     if live_event() or (os.getenv("ROLLING_QUEUE")=="yes" and os.getenv("GITHUB_EVENT_NAME")=="push" and os.getenv("BUFFER_API_KEY")):
-        pending = query(post_query.replace("filter:{channelIds:", "filter:{status:[scheduled] channelIds:"))["posts"]
+        fields+=" pending:"+base.replace("filter:{channelIds:", "filter:{status:[scheduled] channelIds:")
+    if known:
+        fields+=" "+channel_query(org)[1:-1]
+    result=query("{"+fields+"}")
+    if known and not any(c["id"]==channel and c["service"]=="instagram" and
+            c["name"].lstrip("@").casefold()==handle and not c["isDisconnected"] and not c["isLocked"]
+            for c in result["channels"]):
+        raise ValueError("Instagram channel changed")
+    if cache and not known:
+        cache.write_text(json.dumps([org,channel]))
+    posts=result["posts"]
+    pending=result["pending"] if "pending:" in fields else {"edges":[]}
     by_id = {e["node"]["id"]:e for e in pending["edges"]}
     by_id.update({e["node"]["id"]:e for e in posts["edges"]})
     print("Buffer Instagram channel verified.")
@@ -82,7 +93,7 @@ def account():
                 duration /= 1000
             media.append(dict(id=p["id"], external_link=p.get("externalLink"), sent=bool(p["sentAt"] and p["status"]=="sent"), duration=duration, caption=p["text"], media_product_type="REELS", metrics=p.get("metrics") or [],
                               timestamp=p["sentAt"] or p["dueAt"] or p["createdAt"]))
-    return matches[0], media, None
+    return (org,channel), media, None
 
 
 def publish(target, path, caption, target_time=None):

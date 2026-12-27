@@ -46,5 +46,5 @@ Four highlights from each eligible video are selected from sampled frames. Only 
 
 ### How the queue works
 
-Target times are **09:07, 11:07, 14:07, 17:07 and 20:07 IST**. Two serial passes can fill open slots up to 16 hours ahead. GitHub may delay triggers. Check the job summary for candidate counts, missing credentials and rejection categories. An empty shortlist skips publication. A green job or a scheduled post alone does not prove delivery. Confirm the real publishing step, sent time and Instagram permalink in Buffer. Never retry an uncertain submission without checking the queue.
+Target times are **09:07, 11:07, 14:07, 17:07 and 20:07 IST**. Five single scheduled passes prepare one slot each, up to 16 hours ahead. Manual queue fills can prepare two. For zero spend keep Gemini on an unbilled project and avoid paid Buffer credits. API limits can interrupt delivery. GitHub may delay triggers. Check the job summary for candidate counts, missing credentials and rejection categories. An empty shortlist skips publication. A green job or a scheduled post alone does not prove delivery. Confirm the real publishing step, sent time and Instagram permalink in Buffer. Never retry an uncertain submission without checking the queue.
 
