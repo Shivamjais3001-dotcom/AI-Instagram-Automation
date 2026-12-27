@@ -139,13 +139,13 @@ def rights(p):
     author=clean(field("Attribution") or field("Artist"))
     if (license_url not in LICENSES or field("LicenseShortName") not in
         ({'CC0','CC0 1.0'} if LICENSES[license_url]=='CC0' else {LICENSES[license_url]})
-        or field("Restrictions") or not author or info.get("mime") not in ("video/webm","video/mp4")
+        or field("Restrictions") or not author or info.get("mime") not in ("video/webm","video/mp4","video/ogg")
         or not page.startswith("https://commons.wikimedia.org/wiki/File:") or not source_url(info.get("url",""))
         or info.get("height",0)<480 or info.get("size",0)>400_000_000
         or (info.get("duration") and not 48<=float(info["duration"])<=1800)
         or re.search(r"(?i)copyvio|deletion request|no permission|disputed|license review needed|noncommercial",raw)):
         return
-    return (info["url"],page,author,license_url,clean(p.get("title","File:").removeprefix("File:")))
+    return (canonical(info["url"]),page,author,license_url,clean(p.get("title","File:").removeprefix("File:")))
 
 
 def supply(pages,category):
@@ -155,6 +155,10 @@ def supply(pages,category):
         meta=info.get("extmetadata",{})
         key=meta.get("LicenseShortName",{}).get("value","")
         if key in LICENSES.values():
+            if not stats["license"]:
+                u=urlsplit(info.get("url",""))
+                print("Supply path",re.sub("[^a-zA-Z0-9.-]","",u.hostname or "")[:60],
+                      u.path[:26],u.path[-6:],info.get("mime"),bool(u.query),flush=True)
             stats["license"]+=1
             stats["url"]+=int(source_url(info.get("url","")))
             stats["hd"]+=int(info.get("height",0)>=480)
@@ -228,8 +232,15 @@ def shortlist(rows,media):
     return matches
 
 
+def canonical(url):
+    return "https:"+url if url.startswith("//") else url
+
+
 def source_url(url):
-    return bool(re.fullmatch(r"https://upload\.wikimedia\.org/wikipedia/commons/[a-f0-9]/[a-f0-9]{2}/[^/?#]+\.(?:webm|mp4)",url,re.I))
+    u=urlsplit(canonical(url))
+    return (u.scheme=="https" and u.netloc=="upload.wikimedia.org" and
+            u.path.startswith("/wikipedia/commons/") and ".." not in u.path.split("/") and
+            u.path.lower().endswith((".webm",".mp4",".ogv")) and not u.fragment)
 
 
 def fetch_video(url,path):
@@ -239,7 +250,7 @@ def fetch_video(url,path):
             check(f.tell()+len(chunk)<=400_000_000,"file size limit")
             f.write(chunk)
     raw=subprocess.check_output(["ffprobe","-v","error","-protocol_whitelist","file",
-        "-format_whitelist","matroska,webm,mov,mp4,m4a,3gp,3g2,mj2","-show_format","-show_streams","-of","json",str(path)],
+        "-format_whitelist","ogg,matroska,webm,mov,mp4,m4a,3gp,3g2,mj2","-show_format","-show_streams","-of","json",str(path)],
         timeout=25,stderr=subprocess.DEVNULL,env={"PATH":os.environ["PATH"]})
     meta=json.loads(raw)
     duration=float(meta["format"]["duration"])
