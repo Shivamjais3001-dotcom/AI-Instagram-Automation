@@ -4,15 +4,13 @@
 
 Each publishing pass creates at most one standalone Reel. [Daily operation](#daily-faceless-tech) covers the scheduled automation. A single narration covers a question, how it works, a concrete example and a practical check. The renderer accepts more than 20 and up to 60 seconds of speech. Short or incomplete stories are skipped or flagged. The offline demo is a separate silent layout test.
 
-## Four independent videos
+## Free configuration
 
-In Actions → Four independent explainers → Run workflow, use main with GEMINI_API_KEY configured. Select reuse_first_audio to reuse the first take while that GitHub artifact is available (one day). Leave it unchecked to generate new speech. This makes four separate educational previews with one speech request per topic. Each folder has its own reel.mp4, speech.wav and caption.txt. The bundled AI illustrations are examples, not documentary footage. These are worked examples, not recordings of a product. Captions use estimated timing adjusted to quiet moments.
-
-After watching a clip and checking its caption, use Post one reviewed lesson only if you want to publish. Enter the numeric preview run ID from its URL, select a single lesson and confirm the publish checkbox. This requires Instagram credentials described below. This posts immediately, independently of AUTO_PUBLISH. The job checks the selected preview and skips matching links in the last 50 captions. The four examples are not automatically added to the daily news schedule. Keep your own copies before public preview artifacts expire.
+Daily publishing runs the vision model on a standard public Linux runner. No workflow receives a Gemini credential. The older lesson workflow only accepts previously generated narration. Keep Buffer on Free without purchasing overage credits. Each planning pass reads current insights, while the separate report runs weekly.
 
 ## Try it
 
-In Colab, select Runtime → Run all. On GitHub, open Actions → Tech Reels → Run workflow on main. Select demo, news or preview. Download tech-brief from the completed run. **Artifacts on this public repository can be viewed by others.** For a private preview, run locally. Never paste tokens into notebook cells, code, logs or issues.
+In Colab, select Runtime → Run all. On GitHub, open Actions → Tech Reels → Run workflow on main. Select demo or news. Download tech-brief from the completed run. **Artifacts on this public repository can be viewed by others.** For a private preview, run locally. Never paste tokens into notebook cells, code, logs or issues.
 
 On Ubuntu with Python 3.12, install ffmpeg and fonts-dejavu-core, then run
 
@@ -46,5 +44,5 @@ Four highlights from each eligible video are selected from sampled frames. Only 
 
 ### How the queue works
 
-Target times are **09:07, 11:07, 14:07, 17:07 and 20:07 IST**. Five single scheduled passes prepare one slot each, up to 16 hours ahead. Manual queue fills can prepare two. Daily scripts and visual reviews run locally on the runner via Ollama qwen3-vl:4b-instruct with cloud inference disabled. Keep Buffer on Free without paid credits. Legacy manual Gemini demos are separate and may incur charges if explicitly run. API limits can interrupt delivery. GitHub may delay triggers. Check the job summary for candidate counts, missing credentials and rejection categories. An empty shortlist skips publication. A green job or a scheduled post alone does not prove delivery. Confirm the real publishing step, sent time and Instagram permalink in Buffer. Never retry an uncertain submission without checking the queue.
+Target times are **09:07, 11:07, 14:07, 17:07 and 20:07 IST**. Five single scheduled passes prepare one slot each, up to 16 hours ahead. Manual queue fills can prepare two. Daily scripts and visual reviews run locally on the runner via Ollama qwen3-vl:4b-instruct with cloud inference disabled. Keep Buffer on Free without paid credits.  API limits can interrupt delivery. GitHub may delay triggers. Check the job summary for candidate counts, missing credentials and rejection categories. An empty shortlist skips publication. A green job or a scheduled post alone does not prove delivery. Confirm the real publishing step, sent time and Instagram permalink in Buffer. Never retry an uncertain submission without checking the queue.
 

@@ -66,7 +66,7 @@ jobs:
         if: github.event_name != 'push' || contains(github.event.head_commit.message, '[service-check]') || contains(github.event.head_commit.message, '[render-check]')
         run: |
           docker run -d --name local-vision -e OLLAMA_NO_CLOUD=1 -p 127.0.0.1:11434:11434 ollama/ollama
-          curl -fsS --retry 15 --retry-connrefused --retry-delay 2 http://127.0.0.1:11434/api/version
+          curl -fsS --retry 25 --retry-all-errors --retry-delay 2 http://127.0.0.1:11434/api/version
           docker exec local-vision ollama pull qwen3-vl:4b-instruct 2>"$RUNNER_TEMP/pull.log" || { echo "::error::Local model download failed"; exit 1; }
       - name: Verify script service and Commons
         if: always() && github.event_name == 'push' && contains(github.event.head_commit.message, '[service-check]')
@@ -108,7 +108,7 @@ jobs:
           if [[ ! -f out/daily/plan.json && "$GITHUB_EVENT_NAME" == push ]]; then exit 1; fi
       - name: Release local model before voice processing
         if: always()
-        run: docker rm -f local-vision >/dev/null 2>&1 || true
+        run: docker rm -fv local-vision >/dev/null 2>&1 || true
       - name: Save public source list only
         if: hashFiles('out/daily/top5.json') != ''
         continue-on-error: true

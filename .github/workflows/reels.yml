@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: Demo, news collection or AI preview (no publishing)
+        description: Demo or news collection (no publishing)
         type: choice
         options: [demo, news, preview]
         default: demo
@@ -39,11 +39,6 @@ jobs:
       - name: Collect headlines
         if: inputs.mode == 'news'
         run: python main.py news
-      - name: AI preview
-        if: inputs.mode == 'preview'
-        env:
-          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-        run: python main.py preview
       - uses: actions/upload-artifact@v4
         if: github.event_name != 'schedule'
         with:
