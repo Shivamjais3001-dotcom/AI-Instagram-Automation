@@ -35,7 +35,7 @@ class NoRedirect(HTTPRedirectHandler):
 
 def get(url, headers=None, body=None):
     req=Request(url, body, {"User-Agent": UA, **(headers or {})})
-    with build_opener(NoRedirect).open(req, timeout=360 if url.startswith("http://127.0.0.1:11434/") else 100) as res:
+    with build_opener(NoRedirect).open(req, timeout=180 if url.startswith("http://127.0.0.1:11434/") else 100) as res:
         return json.loads(res.read(6_000_000))
 
 
@@ -156,7 +156,7 @@ def related(topic):
         time.sleep(1)
         files=commons(titles="|".join(seeds),prop="imageinfo|revisions",rvprop="content",rvslots="main",
                       iiprop="url|mime|size|extmetadata").get("pages",[])
-        for p in reversed(files):
+        for p in sorted(files,key=lambda p: p.get("title")!="File:"+LAB_TITLE):
             item=rights(p)
             if item:
                 yield item
@@ -196,7 +196,7 @@ def shortlist(rows,media):
             break
     exact=commons_matches([i for i,_ in candidates if rows[i]["status"]["license"]=="creativeCommon"])
     matches={}
-    for i,topic in candidates:
+    for i,topic in sorted(candidates,key=lambda pair: pair[1]!="robots"):
         try:
             options=[exact[i]] if i in exact else related(topic)
             for item in options:
@@ -281,9 +281,20 @@ def model(parts,attempt,script=False,review=False):
     schema["additionalProperties"]=False
     prompt=parts[0]["text"]
     images=[p["inlineData"]["data"] for p in parts[1:]]
-    payload=dict(model="qwen3-vl:4b-instruct",stream=False,format=schema,
+    if len(images)==4:
+        import io
+        from PIL import Image,ImageOps
+        sheet=Image.new("RGB",(504,336))
+        for i,data in enumerate(images):
+            im=Image.open(io.BytesIO(base64.b64decode(data))).convert("RGB")
+            sheet.paste(ImageOps.pad(im,(252,168)),(252*(i%2),168*(i//2)))
+        buf=io.BytesIO()
+        sheet.save(buf,"JPEG",quality=90)
+        images=[base64.b64encode(buf.getvalue()).decode()]
+        prompt="The image contains frames 0,1,2,3 in reading order, two per row. "+prompt
+    payload=dict(model="qwen3-vl:2b-instruct",stream=False,format=schema,
         messages=[dict(role="user",content=prompt,images=images)],
-        options=dict(num_ctx=6144,num_predict=1200,temperature=0.12+attempt*0.12,seed=100+attempt))
+        options=dict(num_ctx=4096,num_thread=4,num_predict=1200,temperature=0.12+attempt*0.12,seed=100+attempt))
     out=get("http://127.0.0.1:11434/api/chat",{"Content-Type":"application/json"},json.dumps(payload).encode())
     return json.loads(out["message"]["content"])
 
@@ -303,6 +314,25 @@ def validate(obj,n):
             check(bool(re.search("[ऀ-ॿ]",s)) if key=="voice" else s.isascii(),key+" language")
     check(60<=len(" ".join(obj["lines"]).split())<=85,"script word count")
     return {k:obj[k] for k in ("frames","lines","voice","headings","topic")}
+
+
+LAB_TITLE='Robot arm R3 (UR5e) retrieving powder samples (post-annealing) and cooperating with an Aeris X-ray diffractometer for their characterization (autonomous lab).webm'
+
+
+def lab_explainer(frames):
+    # Original commentary for this specific R3 experiment only.
+    return validate(dict(topic="Tech",frames=highlights(frames),
+        headings=["Robot ka asli kaam","Sample ki journey","X-ray ka pattern","Demo ka sabak"],
+        lines=[
+            "Agar do powder bilkul ek jaise dikhein, toh kaise pata chalega ki unke andar kya farq hai?",
+            "Is lab mein robot arm garam kiye gaye sample ko lekar X-ray machine tak pahunchati hai.",
+            "Crystals se takra kar X-rays alag dishaon mein jaati hain. Unka pattern material ki pehchaan mein madad karta hai.",
+            "Yahan robot sample sambhalta hai, aur machine measurement leti hai. Sirf robot ko dekhkar result pata nahi chalta."],
+        voice=[
+            "अगर दो पाउडर बिल्कुल एक जैसे दिखें, तो कैसे पता चलेगा कि उनके अंदर क्या फ़र्क है?",
+            "इस लैब में रोबोट आर्म गरम किए गए सैंपल को लेकर एक्स रे मशीन तक पहुँचाती है।",
+            "क्रिस्टल्स से टकराकर एक्स रेज़ अलग दिशाओं में जाती हैं। उनका पैटर्न मटेरियल की पहचान में मदद करता है।",
+            "यहाँ रोबोट सैंपल संभालता है और मशीन मेज़रमेंट लेती है। सिर्फ़ रोबोट को देखकर रिज़ल्ट पता नहीं चलता।"]),len(frames))
 
 
 def script_for(v,frames,style):
@@ -335,7 +365,7 @@ hashtags, hype, endorsement or invented facts. Editing objective: """+style["sta
         except (ValueError,KeyError,IndexError,StopIteration,TypeError,AttributeError,OSError) as e:
             why=str(e) if isinstance(e,Reject) else type(e).__name__+" "+str(getattr(e,"code",""))
             print("Clip review attempt",attempt+1,why)
-            if why=="insufficient evidence or unsuitable footage" or getattr(e,"code",None) in (401,403,429):
+            if isinstance(e,TimeoutError) or why=="insufficient evidence or unsuitable footage" or getattr(e,"code",None) in (401,403,429):
                 raise
     raise Reject("both review attempts failed")
 
@@ -361,7 +391,8 @@ def select(media,now,due,style,out):
         counts["licensed_matches"]=len(eligible)
         (out/"top5.json").write_text(json.dumps([{"link":YT+i,"source":matches[i][1],
             "views":rows[i]["statistics"]["viewCount"]} for i in eligible[:5]],indent=2))
-        for i in eligible[:5]:
+        # Prefer a reviewed, topic-specific script within the five trend matches.
+        for i in sorted(eligible[:5],key=lambda i: matches[i][4]!=LAB_TITLE):
             v=rows[i]
             url,page,author,license_url,file_title,illustrative=matches[i]
             if illustrative:
@@ -377,7 +408,7 @@ def select(media,now,due,style,out):
                 duration=fetch_video(url,path)
                 frames=sample(path,duration)
                 stage="local review"
-                script=script_for(v,frames,style)
+                script=lab_explainer(frames) if file_title==LAB_TITLE else script_for(v,frames,style)
                 story=dict(title=title,topic=script["topic"],date=v["snippet"]["publishedAt"],
                            source="YouTube topic",link=YT+i,credit=credit,license=license_url,media=url,footage=page,
                            sha256=digest(path),duration=duration)

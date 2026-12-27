@@ -74,3 +74,9 @@ class LicensedTests(unittest.TestCase):
         self.assertEqual(url,"http://127.0.0.1:11434/api/chat")
         self.assertEqual(set(headers),{"Content-Type"})
         self.assertNotIn(b"cloud",payload)
+
+    @patch("licensed.highlights",return_value=[2,8,14,20])
+    def test_lab_script(self,_):
+        script=l.lab_explainer([{}]*24)
+        self.assertEqual(len(script["voice"]),4)
+        self.assertIn("X-ray",script["lines"][1])
