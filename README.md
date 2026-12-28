@@ -2,7 +2,7 @@
 
 [Open the demo in Colab](https://colab.research.google.com/github/Shivamjais3001-dotcom/AI-Instagram-Automation/blob/main/Start.ipynb) · [Actions](../../actions) · [Repository secrets](../../settings/secrets/actions)
 
-Each publishing pass creates at most one standalone Reel. [Daily operation](#daily-faceless-tech) covers the scheduled automation. A single narration covers a question, how it works, a concrete example and a practical check. The renderer accepts more than 20 and up to 60 seconds of speech. Short or incomplete stories are skipped or flagged. The offline demo is a separate silent layout test.
+Each open publishing slot gets at most one standalone Reel. [Daily operation](#daily-faceless-tech) covers the scheduled automation. A single narration covers a question, how it works, a concrete example and a practical check. The renderer accepts more than 20 and less than 43 seconds of speech. Short or incomplete stories are skipped or flagged. The offline demo is a separate silent layout test.
 
 ## Free configuration
 
@@ -21,11 +21,9 @@ On Ubuntu with Python 3.12, install ffmpeg and fonts-dejavu-core, then run
 
 Tests use fake API responses and real video rendering. The news command checks twelve feeds, drops missing dates, future stories, exact duplicates and stories older than 24 hours. See out/news.json. Some feeds may be empty or unavailable.
 
-## Generate the first narrated preview
+## Test without posting
 
-1. Use an unbilled [Google AI Studio](https://aistudio.google.com/api-keys) project. Check free access for gemini-3.1-flash-lite and gemini-3.8-flash-tts. Each preview uses one selection call and one speech call. Availability and quotas vary. Keep billing disabled for a zero spend limit.
-2. In Settings → Secrets and variables → Actions → Secrets, create GEMINI_API_KEY. Run the preview workflow. Locally, supply the same environment variable and run python main.py preview. TEXT_MODEL and TTS_MODEL can override the defaults locally.
-3. Review out/reel.mp4 and out/caption.txt against the original announcement. Selection uses title and summary only. It cannot independently verify claims. It may skip a slot if evidence is thin. Only public feed data and recent captions should be used, as these are sent to Gemini.
+Open Daily faceless tech in Actions on main and leave both live inputs unchecked. Check the licensed shortlist, narration duration and video checks. The personal audio, private reference and test video stay on the temporary runner. Public artifacts contain source links only. A push runs validation, and a commit marked [render-check] also exercises the renderer without publishing. The repository includes older local demos which are separate from this pipeline.
 
 ## Daily faceless tech
 

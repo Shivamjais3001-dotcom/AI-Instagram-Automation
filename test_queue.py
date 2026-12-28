@@ -78,9 +78,10 @@ class QueueTests(TestCase):
         daily.post()
         publish.assert_not_called()
         account.return_value=(("o","c"),[],None)
-        with patch("licensed.verify"):
+        with patch("licensed.verify"),patch("licensed.remember") as remember:
             daily.post()
         self.assertEqual(publish.call_args.kwargs["target_time"],due)
+        remember.assert_called_once_with(plan.return_value)
         plan.return_value["story"]["date"]=(now-timedelta(hours=14)).isoformat()
         with self.assertRaises(ValueError):
             daily.post()

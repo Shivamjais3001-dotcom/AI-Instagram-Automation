@@ -16,21 +16,15 @@ def window(now):
     return None
 
 
-def acceptance():
-    return (os.getenv("GITHUB_EVENT_NAME")=="push" and os.getenv("LIVE_ACCEPTANCE")=="true"
-            and os.getenv("GITHUB_REF")=="refs/heads/main" and os.getenv("IG_HANDLE","").lstrip("@")=="freeg_yan01"
-            and bool(os.getenv("BUFFER_API_KEY")))
-
-
 def live_event():
     event=os.getenv("GITHUB_EVENT_NAME")
-    return acceptance() or event=="schedule" or (event=="workflow_dispatch" and (os.getenv("PUBLISH_CURRENT")=="true" or os.getenv("FILL_QUEUE")=="true"))
+    return event=="schedule" or (event=="workflow_dispatch" and (os.getenv("PUBLISH_CURRENT")=="true" or os.getenv("FILL_QUEUE")=="true"))
 
 
 def rolling():
     event=os.getenv("GITHUB_EVENT_NAME")
     return os.getenv("ROLLING_QUEUE")=="yes" and (
-        acceptance() or event=="schedule" or (event=="workflow_dispatch" and os.getenv("FILL_QUEUE")=="true"))
+        event=="schedule" or (event=="workflow_dispatch" and os.getenv("FILL_QUEUE")=="true"))
 
 
 def candidates(now):

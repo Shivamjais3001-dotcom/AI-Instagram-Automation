@@ -322,7 +322,9 @@ def post():
     if len(caption)>2200: raise ValueError("Caption too long")
     if os.getenv("BUFFER_API_KEY"):
         import buffer_reels
-        return buffer_reels.publish(uid,OUT/"reel.mp4",caption,target_time=due if advance else None)
+        result=buffer_reels.publish(uid,OUT/"reel.mp4",caption,target_time=due if advance else None)
+        licensed.remember(data)
+        return result
     publish(uid,OUT/"reel.mp4",caption)
 
 

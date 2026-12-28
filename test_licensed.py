@@ -115,3 +115,12 @@ class LicensedTests(unittest.TestCase):
             batch.plan_batch()
             self.assertEqual(len({m["caption"] for m in snapshot[1]}),3)
             get.assert_called_once()
+
+    def test_history_has_no_plaintext_and_expires(self):
+        with TemporaryDirectory() as d,patch.object(l,"HISTORY",Path(d)/"list.json"):
+            with patch("licensed.time.time",return_value=1700000000):
+                l.remember({"story":{"footage":"footage-url"},"script":{"lines":["private hook"]}})
+                self.assertNotIn("private",l.HISTORY.read_text())
+                self.assertIn(l.fingerprint("footage-url"),l.history())
+            with patch("licensed.time.time",return_value=1700000000+36*86400):
+                self.assertEqual(l.history(),{})

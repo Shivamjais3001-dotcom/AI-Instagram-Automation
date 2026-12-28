@@ -48,7 +48,7 @@ def youtube(method, **params):
 
 
 def discover(now,due):
-    start=max(due,now+timedelta(minutes=30))-timedelta(hours=24)
+    start=max(due,now+timedelta(minutes=60))-timedelta(hours=24)
     ids=youtube("search",part="id",type="video",videoCategoryId="28",
                 order="viewCount",safeSearch="strict",regionCode="IN",maxResults=50,
                 publishedAfter=start.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
@@ -186,7 +186,32 @@ def related(topic):
             yield item
 
 
+HISTORY=Path("out/used-media.json")
+
+
+def fingerprint(text):
+    return hashlib.sha256(text.strip().encode("utf8")).hexdigest()
+
+
+def history():
+    if not HISTORY.is_file():
+        return {}
+    now=time.time()
+    return {key:t for key,t in json.loads(HISTORY.read_text()).items()
+            if 0<=now-float(t)<35*86400}
+
+
+def remember(data):
+    # No captions, credentials, media, account details or analytics in the cache.
+    entries=history()
+    for text in (data["story"]["footage"],data["script"]["lines"][0]):
+        entries[fingerprint(text)]=int(time.time())
+    HISTORY.parent.mkdir(parents=True,exist_ok=True)
+    HISTORY.write_text(json.dumps(entries,sort_keys=True))
+
+
 def shortlist(rows,media):
+    recent=history()
     candidates=[]
     used=set()
     for i,v in rows.items():
@@ -203,7 +228,7 @@ def shortlist(rows,media):
         try:
             options=[exact[i]] if i in exact else related(topic)
             for item in options:
-                if any(item[1] in m.get("caption","") for m in media):
+                if fingerprint(item[1]) in recent or any(item[1] in m.get("caption","") for m in media):
                     continue
                 if any(item[1]==prev[1] for prev in matches.values()):
                     continue
@@ -424,7 +449,7 @@ def select(media,now,due,style,out):
                     print("Using source-specific Hindi commentary",SPECIFIC[file_title][0])
                 else:
                     script=lab_explainer(frames) if file_title==LAB_TITLE else script_for(v,frames,style,guide(file_title,media))
-                check(not any(script["lines"][0] in m.get("caption","") for m in media),"duplicate hook")
+                check(fingerprint(script["lines"][0]) not in history() and not any(script["lines"][0] in m.get("caption","") for m in media),"duplicate hook")
                 story=dict(title=title,topic=script["topic"],date=v["snippet"]["publishedAt"],
                            source="YouTube topic",link=YT+i,credit=credit,license=license_url,media=url,footage=page,
                            sha256=digest(path),duration=duration,focus=framing(frames,script["frames"]))
