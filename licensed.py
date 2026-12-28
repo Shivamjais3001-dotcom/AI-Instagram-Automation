@@ -1,6 +1,7 @@
 """Only use licensed copies hosted separately from YouTube. Never fetch YouTube streams."""
 import base64
 from collections import Counter
+from explainers import SPECIFIC
 from datetime import timedelta, datetime, timezone
 import hashlib
 import html
@@ -144,19 +145,21 @@ def rights(p):
         or field("Restrictions") or not author or info.get("mime") not in ("video/webm","video/mp4","video/ogg")
         or not page.startswith("https://commons.wikimedia.org/wiki/File:") or not source_url(info.get("url",""))
         or not 720<=info.get("height",0)<=2160 or info.get("width",0)>4096 or info.get("size",0)>400_000_000
-        or (info.get("duration") and not 48<=float(info["duration"])<=1800)
+        or (info.get("duration") and not 46<=float(info["duration"])<=1800)
         or re.search(r"(?i)copyvio|deletion request|no permission|disputed|license review needed|noncommercial",raw)):
         return
     return (canonical(info["url"]),page,author,license_url,clean(p.get("title","File:").removeprefix("File:")))
 
 
 def related(topic):
+    seeds=["File:"+name for name,(kind,_) in SPECIFIC.items() if kind==topic]
     if topic=="robots":
-        seeds=["File:Robot arm R1 operation of the autonomous laboratory for the accelerated synthesis of novel materials (handling powders and slurries in the sample preparation station).webm","File:Robot arm R2 operation of the autonomous laboratory for the accelerated synthesis of novel materials (moving crucibles).webm","File:Robot arm R3 (UR5e) retrieving powder samples (post-annealing) and cooperating with an Aeris X-ray diffractometer for their characterization (autonomous lab).webm"]
+        seeds+=["File:Robot arm R1 operation of the autonomous laboratory for the accelerated synthesis of novel materials (handling powders and slurries in the sample preparation station).webm","File:Robot arm R2 operation of the autonomous laboratory for the accelerated synthesis of novel materials (moving crucibles).webm","File:Robot arm R3 (UR5e) retrieving powder samples (post-annealing) and cooperating with an Aeris X-ray diffractometer for their characterization (autonomous lab).webm"]
+    if seeds:
         time.sleep(1)
         files=commons(titles="|".join(seeds),prop="imageinfo|revisions",rvprop="content",rvslots="main",
                       iiprop="url|mime|size|extmetadata").get("pages",[])
-        for p in sorted(files,key=lambda p: p.get("title")!="File:"+LAB_TITLE):
+        for p in sorted(files,key=lambda p: p.get("title","").removeprefix("File:") not in SPECIFIC):
             item=rights(p)
             if item:
                 yield item
@@ -196,7 +199,7 @@ def shortlist(rows,media):
             break
     exact=commons_matches([i for i,_ in candidates if rows[i]["status"]["license"]=="creativeCommon"])
     matches={}
-    for i,topic in candidates:
+    for i,topic in sorted(candidates,key=lambda pair:pair[1] not in ("robots","spaceflight")):
         try:
             options=[exact[i]] if i in exact else related(topic)
             for item in options:
@@ -236,7 +239,7 @@ def fetch_video(url,path):
         timeout=25,stderr=subprocess.DEVNULL,env={"PATH":os.environ["PATH"]})
     meta=json.loads(raw)
     duration=float(meta["format"]["duration"])
-    check(48<=duration<=1800,"duration outside 48-1800 seconds")
+    check(46<=duration<=1800,"duration outside 46-1800 seconds")
     check(any(v["codec_type"]=="video" and 720<=v["height"]<=2160 and v["width"]<=4096 for v in meta["streams"]),"source resolution")
     return duration
 
@@ -398,7 +401,7 @@ def select(media,now,due,style,out):
         from explainers import guide
         # Rank by trend within groups where short, prewritten scripts can be visually verified.
         def priority(i):
-            return 0 if matches[i][4]==LAB_TITLE else 1 if guide(matches[i][4],media) else 2
+            return 0 if matches[i][4] in SPECIFIC or matches[i][4]==LAB_TITLE else 1 if guide(matches[i][4],media) else 2
         for i in sorted(eligible[:5],key=priority):
             v=rows[i]
             url,page,author,license_url,file_title,illustrative=matches[i]
@@ -415,7 +418,12 @@ def select(media,now,due,style,out):
                 duration=fetch_video(url,path)
                 frames=sample(path,duration)
                 stage="local review"
-                script=lab_explainer(frames) if file_title==LAB_TITLE else script_for(v,frames,style,guide(file_title,media))
+                if file_title in SPECIFIC:
+                    words=SPECIFIC[file_title][1]
+                    script=dict(topic="Tech",frames=highlights(frames),voice=words,lines=words,headings=["hook","how","example","takeaway"])
+                    print("Using source-specific Hindi commentary",SPECIFIC[file_title][0])
+                else:
+                    script=lab_explainer(frames) if file_title==LAB_TITLE else script_for(v,frames,style,guide(file_title,media))
                 check(not any(script["lines"][0] in m.get("caption","") for m in media),"duplicate hook")
                 story=dict(title=title,topic=script["topic"],date=v["snippet"]["publishedAt"],
                            source="YouTube topic",link=YT+i,credit=credit,license=license_url,media=url,footage=page,

@@ -49,3 +49,16 @@ def guide(title,history):
     for pattern,lines in GUIDES:
         if re.search(pattern,title,re.I) and not any(lines[0] in m.get("caption","") for m in history):
             return lines
+
+# Manually written scripts for named demos with known subject matter.
+# Runtime rights, technical quality, trend and duplicate checks still apply.
+R1="Robot arm R1 operation of the autonomous laboratory for the accelerated synthesis of novel materials (handling powders and slurries in the sample preparation station).webm"
+LAUNCH="Launch of the Angara-A5 from the Plesetsk cosmodrome (2025-06-19).webm"
+SPECIFIC={
+    R1: ("robots",[
+        "एक ही प्रयोग दो बार करने पर नतीजे अलग क्यों आ सकते हैं?",
+        "इस लैब में रोबोट पाउडर और तरल में मिले कणों से नमूने तैयार करता है।",
+        "सोचो एक बार पाउडर थोड़ा ज़्यादा पड़ गया। अब दोनों नमूनों की बनावट अलग हो सकती है।",
+        "रोबोट से वही प्रक्रिया दोहराना आसान होता है। फिर भी सही मात्रा की जाँच ज़रूरी है।"]),
+    LAUNCH: ("spaceflight",GUIDES[1][1])
+}

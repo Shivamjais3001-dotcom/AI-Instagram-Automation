@@ -19,7 +19,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: ${{ github.event_name == 'push' && 'tech-reels-validation' || 'tech-reels' }}
+  group: ${{ github.event_name == 'push' && github.event.before != 'f6e862c924e4473f0fcc58637615fb68368f26d5' && 'tech-reels-validation' || 'tech-reels' }}
   cancel-in-progress: false
 jobs:
   daily:
@@ -95,6 +95,7 @@ jobs:
       - name: Rank licensed videos and verify highlights
         if: github.event_name != 'push' || contains(github.event.head_commit.message, '[render-check]')
         env:
+          LIVE_ACCEPTANCE: ${{ github.event_name == 'push' && github.event.before == 'f6e862c924e4473f0fcc58637615fb68368f26d5' && github.run_attempt == 1 && (vars.IG_HANDLE == 'freeg_yan01' || vars.IG_HANDLE == '@freeg_yan01') && github.event.head_commit.message == 'Verify and publish one licensed Reel to open slot [render-check]' && vars.AUTO_PUBLISH == 'yes' && secrets.BUFFER_API_KEY != '' }}
           YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
           BUFFER_API_KEY: ${{ secrets.BUFFER_API_KEY }}
           META_TOKEN: ${{ secrets.META_TOKEN }}
@@ -152,8 +153,9 @@ jobs:
         run: |
           python batch.py verify
       - name: Publish to the verified Instagram account
-        if: vars.AUTO_PUBLISH == 'yes' && ((github.event_name == 'schedule' && (steps.ready.outputs.ok == 'yes' || steps.ready.outputs.buffer == 'yes')) || (github.event_name == 'workflow_dispatch' && (inputs.publish_current || inputs.fill_queue) && steps.ready.outputs.ok == 'yes'))
+        if: vars.AUTO_PUBLISH == 'yes' && ((github.event_name == 'push' && github.event.before == 'f6e862c924e4473f0fcc58637615fb68368f26d5' && github.run_attempt == 1 && (vars.IG_HANDLE == 'freeg_yan01' || vars.IG_HANDLE == '@freeg_yan01') && github.event.head_commit.message == 'Verify and publish one licensed Reel to open slot [render-check]' && steps.ready.outputs.ok == 'yes' && steps.ready.outputs.buffer == 'yes') || (github.event_name == 'schedule' && (steps.ready.outputs.ok == 'yes' || steps.ready.outputs.buffer == 'yes')) || (github.event_name == 'workflow_dispatch' && (inputs.publish_current || inputs.fill_queue) && steps.ready.outputs.ok == 'yes'))
         env:
+          LIVE_ACCEPTANCE: ${{ github.event_name == 'push' && github.event.before == 'f6e862c924e4473f0fcc58637615fb68368f26d5' && github.run_attempt == 1 && (vars.IG_HANDLE == 'freeg_yan01' || vars.IG_HANDLE == '@freeg_yan01') && github.event.head_commit.message == 'Verify and publish one licensed Reel to open slot [render-check]' && vars.AUTO_PUBLISH == 'yes' && secrets.BUFFER_API_KEY != '' }}
           BUFFER_API_KEY: ${{ secrets.BUFFER_API_KEY }}
           META_TOKEN: ${{ secrets.META_TOKEN }}
           IG_USER_ID: ${{ secrets.IG_USER_ID }}

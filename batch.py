@@ -19,7 +19,7 @@ def plan_batch():
         return
     snapshot=daily.account()
     deadline=time.monotonic()+850
-    for index in range(3 if os.getenv("GITHUB_EVENT_NAME")=="schedule" else 2):
+    for index in range({"schedule":3,"workflow_dispatch":2}.get(os.getenv("GITHUB_EVENT_NAME"),1)):
         if time.monotonic()>=deadline:
             break
         daily.OUT=ROOT if not index else ROOT/f"next{index}"
