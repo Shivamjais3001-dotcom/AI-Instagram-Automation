@@ -2,7 +2,7 @@ name: Daily faceless tech
 on:
   schedule:
     # Each tick reconciles actual IST time, including delayed ticks.
-    - cron: '17 0,3,6,9,12 * * *'
+    - cron: '17 0,3,6,9,12,18 * * *'
   workflow_dispatch:
     inputs:
       fill_queue:
@@ -15,7 +15,7 @@ on:
         default: false
   push:
     branches: [main]
-    paths: ['diagnostics.py','licensed.py','test_licensed.py','.github/workflows/daily.yml', 'daily.py', 'news.py', 'buffer_reels.py', 'recovery.py', 'test_queue.py', 'direction.py', 'graphics.py', 'test_direction.py', 'growth.py', 'test_feedback.py']
+    paths: ['batch.py','personal_voice.py','diagnostics.py','licensed.py','test_licensed.py','.github/workflows/daily.yml', 'daily.py', 'news.py', 'buffer_reels.py', 'recovery.py', 'test_queue.py', 'direction.py', 'graphics.py', 'test_direction.py', 'growth.py', 'test_feedback.py']
 permissions:
   contents: read
 concurrency:
@@ -24,14 +24,14 @@ concurrency:
 jobs:
   daily:
     if: github.ref == 'refs/heads/main' && vars.PAUSE_DAILY != 'yes'
-    # One pass per scheduled slot. Manual queue fills can prepare two.
+    # One account snapshot can reserve multiple distinct upcoming slots.
     strategy:
       fail-fast: true
       max-parallel: 1
       matrix:
-        pass_number: ${{ fromJSON(inputs.fill_queue && '[1,2]' || '[1]') }}
+        pass_number: [1]
     runs-on: ubuntu-latest
-    timeout-minutes: 55
+    timeout-minutes: 115
     env:
       FILL_QUEUE: ${{ inputs.fill_queue }}
       PUBLISH_CURRENT: ${{ inputs.publish_current }}
@@ -104,7 +104,7 @@ jobs:
             echo "::error::Missing YOUTUBE_API_KEY. No clips can be selected."
             exit 1
           fi
-          python -u daily.py plan
+          python -u batch.py plan
           if [[ ! -f out/daily/plan.json && "$GITHUB_EVENT_NAME" == push ]]; then exit 1; fi
       - name: Release local model before voice processing
         if: always()
@@ -146,18 +146,11 @@ jobs:
         if: steps.ready.outputs.ok == 'yes'
         env:
           VOICE_REF_B64: ${{ secrets.VOICE_REF_B64 }}
-        run: python personal_voice.py
+        run: python -u batch.py render
       - name: Verify Reel duration and streams without uploading the file
         if: steps.ready.outputs.ok == 'yes'
         run: |
-          python - <<'PYTHON'
-          import json,subprocess
-          info=json.loads(subprocess.check_output(["ffprobe","-v","error","-show_streams","-show_format","-of","json","out/daily/reel.mp4"]))
-          assert {"h264","aac"} <= {s["codec_name"] for s in info["streams"]}
-          duration=float(info["format"]["duration"])
-          assert 20 < duration < 43
-          print("Verified local Reel, seconds:",duration)
-          PYTHON
+          python batch.py verify
       - name: Publish to the verified Instagram account
         if: vars.AUTO_PUBLISH == 'yes' && ((github.event_name == 'schedule' && (steps.ready.outputs.ok == 'yes' || steps.ready.outputs.buffer == 'yes')) || (github.event_name == 'workflow_dispatch' && (inputs.publish_current || inputs.fill_queue) && steps.ready.outputs.ok == 'yes'))
         env:
@@ -167,7 +160,7 @@ jobs:
           AUTO_PUBLISH: ${{ vars.AUTO_PUBLISH }}
         run: |
           if [[ -f out/daily/plan.json ]]; then
-            python daily.py post
+            python -u batch.py post
           else
             python daily.py receipts
           fi

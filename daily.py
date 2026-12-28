@@ -15,7 +15,7 @@ import recovery
 import direction
 import time
 
-OUT = Path("out/daily")
+OUT = Path("out/daily") / os.getenv("REEL_ITEM",".")
 IST = timezone(timedelta(hours=5, minutes=30))
 TAGS = {"AI": "#AIBrief", "Tools": "#ToolBrief", "Tech": "#TechBrief"}
 SLOTS = recovery.PRIMARY
@@ -193,7 +193,7 @@ def next_open(media,now):
     return None
 
 
-def plan(slot):
+def plan(slot,snapshot=None):
     now=datetime.now(IST)
     OUT.mkdir(parents=True,exist_ok=True)
     (OUT/"plan.json").unlink(missing_ok=True)
@@ -204,7 +204,7 @@ def plan(slot):
         return
     media, stats = [], {}
     if os.getenv("BUFFER_API_KEY") or all(os.getenv(k) for k in ("IG_USER_ID","IG_HANDLE","META_TOKEN")):
-        _,media,count=account()
+        _,media,count=account() if snapshot is None else snapshot
         if advance:
             target=next_open(media,now)
             if not target:
@@ -225,7 +225,7 @@ def plan(slot):
     import licensed
     result=licensed.select(media,now,due,style,OUT)
     if not result:
-        return
+        return "empty"
     story,script=result
     edit={"pace":"snappy" if style["cut"]==growth.CUTS[0] else "steady"}
     (OUT/"plan.json").write_text(json.dumps(dict(script=script,story=story,style=style,edit=edit,
@@ -244,7 +244,6 @@ def narration_tempo(seconds):
 
 
 def finish(data, wavs):
-    from motion import split
     script=data["script"]
     edit=data["edit"]
     quick=edit["pace"]=="snappy"
@@ -261,25 +260,23 @@ def finish(data, wavs):
                     raise ValueError("Unexpected phrase length")
                 output.writeframes(w.readframes(w.getnframes()))
             scenes.append((elapsed,script["headings"][n]))
-            chunks=split(script["lines"][n],17 if quick else 26)
-            for chunk in chunks:
-                cues.append((elapsed,chunk))
-                elapsed+=duration*len(chunk)/sum(map(len,chunks))
+            elapsed+=duration
     print("Raw narration seconds:", round(elapsed,2))
     tempo=narration_tempo(elapsed)
     cues=[(t/tempo,chunk) for t,chunk in cues]
     scenes=[(t/tempo,title) for t,title in scenes]
     subprocess.run(["ffmpeg","-loglevel","error","-y","-i",str(OUT/"combined.wav"),"-af",
-                    f"atempo={tempo:.6f},highpass=f=75,acompressor=threshold=0.14:ratio=2:attack=12:release=160,loudnorm=I=-16:TP=-1.8:LRA=5",
+                    f"atempo={tempo:.6f},loudnorm=I=-16:TP=-1.8:LRA=6",
                     "-ar","48000","-ac","1",str(OUT/"voice.wav")],check=True)
     import licensed
     licensed.render(OUT,data,cues,scenes)
 
 
-def receipts():
+def receipts(media=None):
     """Read sent posts independently of whether a new render is needed."""
     now=datetime.now(IST)
-    _,media,_=account()
+    if media is None:
+        _,media,_=account()
     for item in media:
         if not item.get("sent") or not is_today(item,now):
             continue
@@ -307,6 +304,8 @@ def post():
     if data["day"]!=str(due.date()) or not timedelta()<=age<=timedelta(hours=24):
         raise ValueError("Expired news")
     uid,media,_=account()
+    if os.getenv("BUFFER_API_KEY"):
+        receipts(media)
     if already_done(media,due,data["slot"]) or any(story["link"] in m.get("caption","") or (story.get("footage") and story["footage"] in m.get("caption","")) for m in media):
         print("Duplicate skipped")
         return

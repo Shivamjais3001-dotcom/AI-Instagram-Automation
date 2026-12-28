@@ -47,9 +47,11 @@ class LicensedTests(unittest.TestCase):
     @patch("licensed.model")
     @patch("licensed.highlights",return_value=[3,8,14,19])
     def test_review_retry(self,picks,model):
-        script=dict(topic="AI",frames=[3,8,14,19],lines=["Demo example here now "*4]*4,voice=["परीक्षण"]*4,headings=["Demo"]*4)
-        model.side_effect=[dict(script,suitable=True,frames=[0]*4),dict(script,suitable=True,frames=[0,1,2,3]),{"supported":True}]
-        self.assertEqual(l.script_for({"snippet":{"title":"X","description":"Y"}},[{}]*24,{"state":"test"}),script)
+        lines=l.lab_explainer([{}]*24)["voice"]
+        script=dict(zip(["hook","mechanism","example","takeaway"],lines),suitable=True)
+        model.side_effect=[ValueError("invalid JSON"),script,{"supported":True}]
+        result=l.script_for({"snippet":{"title":"X","description":"Y"}},[{}]*24,{"state":"test"})
+        self.assertEqual(result["voice"],lines)
         self.assertEqual(model.call_count,3)
 
     def test_topic_cue_never_downloads_standard_youtube(self):
