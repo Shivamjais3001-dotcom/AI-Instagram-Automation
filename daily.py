@@ -227,6 +227,7 @@ def plan(slot,snapshot=None):
     if not result:
         return "empty"
     story,script=result
+    style["hook"]=growth.HOOKS[0] if "?" in script["lines"][0] else growth.HOOKS[1]
     edit={"pace":"snappy" if style["cut"]==growth.CUTS[0] else "steady"}
     (OUT/"plan.json").write_text(json.dumps(dict(script=script,story=story,style=style,edit=edit,
         slot=slot,day=due.date().isoformat(),target=due.isoformat() if advance else None),ensure_ascii=False))

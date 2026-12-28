@@ -29,7 +29,7 @@ def plan_batch():
         data=daily.load_plan()
         story=data["story"]
         snapshot[1].append(dict(media_product_type="REELS",sent=False,metrics=[],
-            caption="#Brief"+data["slot"].title()+" "+story["link"]+" "+story["footage"],
+            caption=data["script"]["lines"][0]+" #Brief"+data["slot"].title()+" "+story["link"]+" "+story["footage"],
             timestamp=data["target"]))
         if datetime.fromisoformat(data["target"]).timestamp()-time.time()<2400:
             break

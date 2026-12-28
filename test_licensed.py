@@ -82,3 +82,36 @@ class LicensedTests(unittest.TestCase):
         script=l.lab_explainer([{}]*24)
         self.assertEqual(len(script["voice"]),4)
         self.assertIn("X-ray",script["lines"][1])
+
+    def test_tight_cuts_never_overlap(self):
+        lengths=[10,10,10,10]
+        starts=l.cuts(48,[20,2,9,14],lengths)
+        self.assertLess(max(starts)+10,48)
+        self.assertTrue(all(y-x>=9.999 for x,y in zip(sorted(starts),sorted(starts)[1:])))
+
+    @patch("licensed.highlights",return_value=[2,8,14,20])
+    @patch("licensed.model")
+    def test_guide_needs_visual_approval(self,model,picks):
+        from explainers import guide
+        lines=guide("Rocket launch.webm",[])
+        self.assertIsNone(guide("Rocket launch.webm",[{"caption":lines[0]}]))
+        model.return_value={"supported":False}
+        with self.assertRaises(l.Reject):
+            l.script_for({"snippet":{"title":"rocket"}},[{}]*24,{},lines)
+        model.return_value={"supported":True}
+        self.assertEqual(l.script_for({"snippet":{"title":"rocket"}},[{}]*24,{},lines)["voice"],lines)
+        self.assertTrue(model.call_args.kwargs["review"])
+
+    def test_batch_reserves_three_separate_slots(self):
+        import batch
+        import os
+        import json
+        snapshot=(("o","c"),[],None)
+        def simulate(slot,seen):
+            n=len(seen[1])
+            batch.daily.OUT.mkdir(exist_ok=True,parents=True)
+            (batch.daily.OUT/"plan.json").write_text(json.dumps(dict(story=dict(link=str(n),footage="foo"),script=dict(lines=["hook"]),slot=str(n),target="2099-12-27T20:07:00+05:30")))
+        with TemporaryDirectory() as tmp,patch.dict(os.environ,BUFFER_API_KEY="test",GITHUB_EVENT_NAME="schedule",ROLLING_QUEUE="yes"),patch.object(batch,"ROOT",Path(tmp)),patch.object(daily,"OUT",Path(tmp)),patch("daily.account",return_value=snapshot) as get,patch("daily.plan",side_effect=simulate):
+            batch.plan_batch()
+            self.assertEqual(len({m["caption"] for m in snapshot[1]}),3)
+            get.assert_called_once()
